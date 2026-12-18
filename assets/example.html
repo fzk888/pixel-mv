@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<title>像素 MV · 接点与字幕演示</title>
+<style>body{margin:0;background:#16182f}canvas{width:100%;image-rendering:pixelated}</style>
+<canvas width="480" height="270" id="video"></canvas>
+<script src="pixel-mv.js"></script>
+<script>
+// Silent timing fixture. Replace shots, cues and duration when making a new project.
+const canvas = document.querySelector('#video');
+const duration = 4;
+const cues = [
+  {start:0.2,end:3.8,text:'镜头切换测试',times:[[.2,.7],[.7,1.2],[1.2,1.7],[1.7,2.35],[2.6,3],[3,3.8]]}
+];
+function block(g,x,y,w,h,color) {
+  g.fillStyle=color;
+  g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));
+}
+function star(g,x,y,r) {
+  for(let i=-r;i<=r;i++) {
+    const radius=Math.floor(r*Math.pow(1-Math.abs(i)/r,3));
+    block(g,x-radius,y+i,2*radius+1,1,'#ffe590');
+  }
+  block(g,x-2,y-2,5,5,'#fffbe2');
+}
+function sky(g,t) {
+  const colors=['#1f214a','#2b2c5d','#393669','#504070','#79547b','#ad6981','#e38987','#ffb584','#ffda9e'];
+  colors.forEach((color,i)=>block(g,0,22*i,480,23,color));
+  for(let i=0;i<80;i++){
+    const x=(i*157+37)%480,y=(i*53+19)%135;
+    if(i%9===0)star(g,x,y,2+Math.round(Math.sin(t*4+i)));
+    else block(g,x,y,1,1,'#e8c4ba');
+  }
+}
+function envelope(g,u,t) {
+  sky(g,t);
+  for(let i=0;i<22;i++){
+    const x=(i*73+710-t*18)%530-30;
+    const y=126+(i*39)%63;
+    block(g,x,y,42,135,'#493660');
+    for(let j=0;j<4;j++)block(g,x+4+j*9,y+6,5,8,(i+j)%3?'#ae7182':'#ffc77e');
+  }
+  block(g,0,205,480,65,'#332842');
+  block(g,0,205,480,4,'#ac5865');
+  const open=Math.max(-1,Math.cos(Math.min(1,t/.85)*Math.PI));
+  block(g,153,126,174,85,'#321f41');
+  block(g,156,129,168,79,'#9b455a');
+  for(let i=0;i<53;i++)block(g,156+i*1.58,129+i*open,168-3.16*i,2,'#ffbc85');
+  const rise=Math.max(0,Math.min(1,(t-.6)/1.35));
+  star(g,240,158-97*rise,15+Math.round(11*rise));
+  for(let i=0;i<76;i++){
+    const w=Math.min(84,Math.round(i*1.55));
+    block(g,156,132+i,w,1,'#ef946d');
+    block(g,324-w,132+i,w,1,'#ffd192');
+    if(i>=28)block(g,240-(i-28)*1.75,132+i,(i-28)*3.5,1,'#ffe2ab');
+  }
+  block(g,232,173,16,14,'#b83755');
+  block(g,235,170,10,20,'#d4494a');
+  star(g,240,180,5);
+}
+function railway(g,u,t) {
+  sky(g,t);
+  star(g,240,61,26);
+  for(let i=0;i<480;i++){
+    const y=155+15*Math.sin(i/43+t*.2)+6*Math.sin(i/15+t*.5);
+    block(g,i,y,1,200,'#574572');
+  }
+  block(g,0,181,480,89,'#373761');
+  for(let i=0;i<95;i++)block(g,(97*i+t*12)%503-22,182+i*17%90,4+i%23,2,i%4?'#5b5082':'#ee9e81');
+  for(let i=0;i<8;i++)block(g,i*77-25,165,11,45,'#262448');
+  block(g,0,163,480,8,'#211f42');
+  const trainX=442-245*t;
+  for(let i=0;i<4;i++){
+    const x=trainX+i*106;
+    block(g,x,129,104,34,'#272041');
+    block(g,x+2,131,100,26,'#df595a');
+    block(g,x+2,131,100,4,'#ffd797');
+    for(let j=0;j<6;j++)block(g,x+6+j*16,138,12,11,j%3?'#ffe697':'#ffb76b');
+    block(g,x+2,153,100,2,'#ffca77');
+    if(!i)block(g,x,149,6,5,'#fffec3');
+  }
+  for(let i=0;i<5;i++)block(g,(i*133+350+t*120)%665-90,75,6,146,'#2c2541');
+}
+function iris(g,previous,current,p) {
+  g.drawImage(previous,0,0);
+  const radius=310*p;
+  g.beginPath();
+  for(let i=-Math.ceil(radius);i<=radius;i+=2){
+    const run=Math.floor(Math.sqrt(Math.max(0,radius*radius-i*i)));
+    g.rect(240-run,61+i,2*run,2);
+  }
+  g.clip();
+  g.drawImage(current,0,0);
+}
+const shots=[
+  {start:0,end:2,draw:envelope},
+  {start:2,end:4,draw:railway,enter:iris,blend:.4}
+];
+const render=PixelMV.create(canvas,{duration,shots,cues});
+window.mv={duration,render,ready:document.fonts.ready};
+if(!location.search.includes('export')) {
+  const tick=ms=>{render((ms/1000)%duration);requestAnimationFrame(tick)};
+  requestAnimationFrame(tick);
+}
+</script>
+</html>

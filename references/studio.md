@@ -1,0 +1,72 @@
+# Pixel MV 2.0 运行手册
+
+## 从本地歌曲开始
+
+使用独立工作区。推荐 Python 3.12、Node.js 22.12+、npm、FFmpeg 和 ffprobe、Chrome 或 Chromium，以及能显示目标文字的字体。用 ffmpeg -version 确认有 libx264。安装脚本只在工作区创建 Python 虚拟环境和 Node 依赖。首次安装包和首次取得 Whisper 模型需要网络，转写和渲染在本地进行。以下为 PowerShell，工作区放在当前可写目录，技能路径按实际安装位置调整。
+
+```powershell
+$skill = "$HOME/.agents/skills/pixel-mv"
+python "$skill/scripts/setup.py" ./studio
+$py = "./studio/.venv/Scripts/python.exe"
+$mv = "$skill/scripts/mv.py"
+& $py $mv --audio "./song.flac" --title "歌名" --language zh --project ./studio/song --plan-only
+& $py $mv --project ./studio/song --resume --preview
+```
+
+macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 执行同一个 mv.py。用 --chrome 传入浏览器路径，或设置 CHROME_PATH。若只做命令行初稿，去掉 --plan-only 即自动渲染 draft.mp4 并复核解码。预览临时监听本机回环地址，点击音频控件播放，Ctrl+C 结束。项目文件由本地用户控制，只运行可信脚本。
+
+- --audio 读取第一条音轨，从零开始保留静音和尾音。程序按解码后的单声道分析副本计算时长、起音窗口、能量和候选拍点，合成用原文件音轨。BPM 估算可能出现倍频，变速歌曲要改切点。
+- 无字幕时本地 faster-whisper 转写，默认 base 便于试跑。可用 --model medium 或指向本地兼容模型目录，中文指定 --language zh。语言不确定可省略。网络受限时用本地模型、现有时间轴或 --asr-json 路径复用 segments/words 数据。ASR 会漏句、误认同音字或凭空产生片头署名。自动过滤的常见字幕署名仍保存在原始识别文件中。没有可靠文本时注明缺口。
+- --lyrics 接收带 [分:秒.百分秒] 标签的 UTF-8 LRC 或 [逐字 JSON 数组](production.md)。LRC 的单句窗口最多六秒，逐字先均分。加 --align 可用同一时间窗口内识别匹配的字作锚点，缺口插值，matchedChars 记录匹配数。已知长拖音、停顿和复唱优先用带绝对起止秒数的 JSON，校准时间用 times，估时用 estimatedWordTimes。字数、边界、交叠在渲染前校验。
+- --instrumental 用于纯音乐。--resume 保留项目调整，从 web/timeline.json 读取，重做分析另开目录。音源路径在 source.json，迁移时可以传 --audio 指向同版原文件。项目不打包歌曲。
+- 把工程和输出放在剩余空间足够的本地磁盘。解码缓存在内存，逐帧管道送编码器，失败会移除本次 .part.mp4。输出目录要支持硬链接。仅清理得到授权的工作文件。
+
+<a id="actions"></a>
+## 内置动作与扩展
+
+web/timeline.json 是可编辑主文件。根节点含 title、titleDuration、duration、beats、energy、art、cues、shots。每镜 start、end 使用全曲绝对秒数，首尾连续，cue 为从零开始的歌词索引或 null。歌词由全局层绘制，镜头绑定只影响分镜记录。needsDirection 为 true 表示暂按能量选动作，需要结合歌词重新设计，改好后设成 false。review.md 会重建，手工笔记请另存。
+
+| 动作名 | 画面设计 |
+|---|---|
+| part / detail / hug / argue / reach / alone | 牵手、近景、不舍、拥抱、争执气泡、伸手和独处 |
+| boy / girl / candle / music / gift / chess | 单人表情、捧烛、分享耳机、递点心、车窗棋盘 |
+| camera / ticket / leaf / save / frost / snow / rain | 拍照、递票、递叶、护叶、触冰、打雪仗、递手帕 |
+| aurora / sky / storm / train / boat | 并肩看极光、流星、乌云、列车、窗外渡船 |
+| album / project / journey / arcade | 活动照片、放映厅、地图旅行、跳台收集 |
+| drop / heart / clock / letter / disc / chime / carousel | 水滴波纹、心碎或复合、怀表、信封、唱片、风铃、旋转木马 |
+
+在 [导演脚本](../scripts/director.py) 的 SETS 中查看透视相容的背景，bg 填 art 中的键。size 可取远景、全景、中景、近景、特写。focus 为归一化横向位置，通常取 0.35 到 0.65。move 可取 push、pull、left、right。transition 可取 cut、door、iris、whip、paper、tiles，首镜用 cut。variation 为同动作变体序号，hero 为候选高光，broken 控制心是否裂开。可选 foreground 为透明前景键，petals 开启飘叶。
+
+需要新道具时，把本地透明 WebP 或 PNG 放到 web/art 并登记到 art，如 "ticketStub": "art/ticket-stub.webp"。保持像素网格、光向和角色比例，复制独立肢体动作帧，避免把整幅图缩放成动作。只在用户允许的范围内制作新美术。内置美术为《枫》工程中制作的 AI 辅助像素图和透明精灵，动画、粒子、运镜、互动、转场和文字由代码处理。新歌按需更换整套美术。
+
+在 web/custom.js 中定义该歌独有的动作，把相应镜头 action 改为新名字。下面的例子让一封信落入门缝，星光从缝里透出。
+
+```js
+customActions.post = ({g, u, sprite, glow, box}) => {
+  const f = Math.min(1, u / .7);
+  box(294, 275, 372, 22, '#261733');
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, 960, 286);
+  g.clip();
+  sprite('mail', 480, 118 + 280 * f, 290, .18 * (1 - f));
+  g.restore();
+  if (u > .6) glow(480, 282, 50 + 290 * (u - .6));
+};
+```
+
+画布为 960×540，最近邻输出 1920×1080。回调还包含镜头 s、全曲秒 t、镜内秒 elapsed、拍点脉冲 beat、音量 energy、图片 images、actor、star、heart。按时间计算所有位置，避免依赖帧累积。自定义动作负责背景之上的表演；完全自绘可直接覆盖画布并另设自绘背景。只复制项目所需代码时保留 [底层接口](../assets/pixel-mv.js)。
+
+## 样片、复查与成片
+
+以下时间仅用于演示。选有转场、道具互动和拖音的片段，时间必须落在实际歌曲内。
+
+```powershell
+& $py $mv --project ./studio/song --resume --from 40 --to 57 --out ./studio/pilot.mp4
+& $py $mv --project ./studio/song --resume --width 480 --fps 6 --out ./studio/overview.mp4
+& $py $mv --project ./studio/song --resume --out ./studio/final.mp4
+```
+
+短片每 0.5 秒、长片每 3 秒抽样。核查 .review 内的时间索引、总览、首段近静音候选、hero 图片和 audit.json。低运动筛查按 5 Hz 比较去字幕区域相邻帧灰度差，忽略镜头前 0.35 秒。粒子会造成假变化，暗场也可能被标记，需回看。输出时长与指定区间偏差超过一帧加 50 毫秒会报错。部分预览的 audit.json 使用全曲秒数，index.json 使用片内秒数。
+
+对照认可样片列每 17 秒内的主体事件、景别跳变、转场因果与可截图画面。找出只剩镜头平移、立绘原地晃动、背景重复和歌词不对应的段落，先改动作和结果。把起止各向外延一秒连同接点复渲染。需要逐帧检查时用 review.py --step 0.1。正式交付前按 [验收清单](production.md) 逐项核实。

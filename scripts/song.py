@@ -1,0 +1,147 @@
+"""Decode the supplied track once. Keep all positions in seconds from sample zero."""
+import json
+import re
+import subprocess
+from pathlib import Path
+import numpy as np
+
+RATE = 16000
+
+
+def decode(path):
+    data = subprocess.check_output(["ffmpeg", "-v", "error", "-xerror", "-i", str(path.resolve()),
+                                    "-map", "0:a:0", "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"])
+    if not data:
+        raise ValueError("Empty audio")
+    return np.frombuffer(data, dtype="<f4")
+
+
+def analyse(audio):
+    # 20 ms hop, spectral flux. Search a tempo range, then estimate a global phase.
+    x = np.pad(audio, (0, 1024))
+    frames = np.lib.stride_tricks.sliding_window_view(x, 1024)[::320]
+    rms = np.sqrt(np.mean(frames[:, :320] ** 2, axis=1))
+    active = np.flatnonzero(rms > .003)
+    flux = []
+    prev = np.zeros(513)
+    for i in range(0, len(frames), 512):
+        spec = np.log1p(np.abs(np.fft.rfft(frames[i:i+512] * np.hanning(1024))))
+        flux.extend(np.maximum(0, np.diff(spec, axis=0, prepend=prev[None, :])).sum(axis=1))
+        prev = spec[-1]
+    onset = np.maximum(0, flux - np.median(flux))
+    period = max(range(16, 51), key=lambda n: onset[:-n] @ onset[n:])
+    phase = max(range(period), key=lambda n: onset[n::period].sum())
+    beats = []
+    for i in range(phase, len(onset), period):
+        a = max(0, i - 4)
+        beats.append((a + int(np.argmax(onset[a:i+5]))) / 50)
+    energy = np.clip(rms / max(float(np.percentile(rms, 96)), .0001), 0, 1)
+    return dict(duration=len(audio)/RATE, firstSound=int(active[0])/50 if len(active) else None,
+                bpmEstimate=round(3000/period, 1) if onset.any() else None, beats=beats if onset.any() else [],
+                energyStep=.1, energy=[round(float(energy[i:i+5].mean()), 3) for i in range(0, len(rms), 5)])
+
+
+def recognize(audio, model, language):
+    from faster_whisper import WhisperModel
+    engine = WhisperModel(model, device="cpu", compute_type="int8")
+    segments, info = engine.transcribe(audio, language=language, word_timestamps=True,
+                                       condition_on_previous_text=False, vad_filter=False, beam_size=3)
+    return dict(language=info.language, segments=[
+        dict(start=s.start, end=s.end, text=s.text,
+             words=[dict(word=w.word, start=w.start, end=w.end, probability=w.probability)
+                    for w in s.words or []]) for s in segments])
+
+
+def distribute(text, a, b):
+    edges = np.linspace(a, b, len(text)+1).tolist()
+    return list(zip(edges, edges[1:]))
+
+
+def transcript(raw, duration):
+    cues = []
+    for segment in raw["segments"]:
+        # Keep the raw pass in asr.json for inspection. Suppress common invented credit lines.
+        if re.search(r"(?:作詞|作词|作曲|字幕组|字幕組|字幕提供|subtitles by)", segment.get("text", ""), re.I):
+            continue
+        words = segment.get("words") or [dict(word=segment["text"], start=segment["start"], end=segment["end"])]
+        groups = []
+        for w in words:
+            if not w["word"].strip():
+                continue
+            if (not groups or (groups[-1][-1]["word"].endswith((",", "，", "。","！","？")) and
+                    w["start"]-groups[-1][0]["start"] > 1.2) or w["start"] - groups[-1][-1]["end"] > .65 or
+                    w["end"] - groups[-1][0]["start"] > 5.5 or
+                    sum(len(item["word"]) for item in groups[-1]) >= 16):
+                groups.append([])
+            groups[-1].append(w)
+        for group in groups:
+            a = max(cues[-1]["end"] if cues else 0, group[0]["start"])
+            b = min(duration, group[-1]["end"])
+            if b <= a:
+                if cues and group[-1]["end"] <= duration:
+                    cues[-1]["text"] += "".join(w["word"] for w in group)
+                    c = cues[-1]
+                    c["estimatedWordTimes"] = distribute(c["text"], c["start"], c["end"])
+                continue
+            text, times = "", []
+            for w in group:
+                word = w["word"] if text else w["word"].lstrip()
+                start = max(times[-1][1] if times else a, w["start"])
+                end = min(b, w["end"])
+                text += word
+                if end > start:
+                    times.extend(distribute(word, start, end))
+            if len(times) != len(text):
+                times = distribute(text, a, b)
+            cues.append(dict(start=a, end=b, text=text, estimatedWordTimes=times,
+                             confidence=round(float(np.mean([w.get("probability", 0) for w in group])), 3)))
+    return cues
+
+
+def align(cues, raw):
+    """Anchor matches locally in time, interpolating only between reliable anchors."""
+    from difflib import SequenceMatcher
+    words = transcript(raw, cues[-1]["end"])
+    chars = [(ch.lower(), a, b) for c in words for ch, (a,b) in zip(c["text"], c["estimatedWordTimes"])]
+    for cue in cues:
+        if cue.get("times"):
+            continue
+        a, b, text = cue["start"], cue["end"], cue["text"]
+        candidates = [(ch,left,right) for ch,left,right in chars if left>=a and right<=b]
+        matcher = SequenceMatcher(None, text.lower(), "".join(ch for ch,_,_ in candidates), autojunk=False)
+        times, offset, start, matched = [], 0, a, 0
+        for i,j,count in matcher.get_matching_blocks():
+            if not count:
+                break
+            left = candidates[j][1]
+            if left < start or (i>offset and left==start):
+                continue
+            times.extend(distribute(text[offset:i], start, left))
+            times.extend((x,y) for _,x,y in candidates[j:j+count])
+            matched += count
+            start, offset = times[-1][1], i+count
+        if matched and (offset==len(text) or start < b):
+            times.extend(distribute(text[offset:], start,b))
+            cue["estimatedWordTimes"] = times
+            cue["matchedChars"] = matched
+
+
+def lyrics(path, duration):
+    src = Path(path).read_text(encoding="utf-8-sig")
+    if path.suffix.lower() == ".json":
+        cues = json.loads(src)
+    else:
+        tag = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
+        lines = sorted((int(m)*60+float(s), tag.sub("", line).strip())
+                       for line in src.splitlines() for m, s in tag.findall(line))
+        cues = []
+        for i, (a, text) in enumerate(lines):
+            if text and a < duration:
+                b = lines[i+1][0] if i+1 < len(lines) else duration
+                cues.append(dict(start=a, end=min(b, a+6, duration), text=text))
+    for c in cues:
+        if not c.get("times") and not c.get("estimatedWordTimes"):
+            c["estimatedWordTimes"] = distribute(c["text"], c["start"], c["end"])
+    if not cues:
+        raise ValueError("No timed lyrics. Use timestamped LRC or a JSON array.")
+    return cues

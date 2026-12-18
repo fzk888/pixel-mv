@@ -24,7 +24,7 @@
 
 ## 导出与检查
 
-在项目目录执行。以下 SKILL_DIR 换成当前技能目录绝对路径。导出器需要 Node 20+、项目可解析的 puppeteer-core、Chrome 或 Chromium，以及 PATH 中的 ffmpeg。可用 --chrome 指定浏览器。检查脚本需要 Python 3、ffmpeg、ffprobe。缺少依赖先找现有工程环境，必要时在项目内安装。使用新的输出文件名，输出位置需支持硬链接。
+在项目目录执行。以下 SKILL_DIR 换成当前技能目录绝对路径。导出器需要 Node 22.12+、项目可解析的 puppeteer-core、Chrome 或 Chromium，以及 PATH 中的 ffmpeg。可用 --chrome 指定浏览器。检查脚本需要 Python 3、ffmpeg、ffprobe。缺少依赖先找现有工程环境，必要时在项目内安装。使用新的输出文件名，输出位置需支持硬链接。
 
 ```text
 node "SKILL_DIR/scripts/render.cjs" --page example.html --out review/demo.mp4 --from 1.4 --to 3.4 --width 960 --height 540

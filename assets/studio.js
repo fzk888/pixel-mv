@@ -8,10 +8,13 @@
     leaf:3,snow:3,rain:3,argue:3,candle:4,boy:4,girl:4,alone:1,reach:1};
   const scale = {'远景':.52,'全景':.7,'中景':.92,'近景':1.12,'特写':1.33};
   let film, render;
-  function title(g, text, t, duration) {
+  function title(g, text, t, duration, aboveCast) {
     const u = t/duration;
     g.save();
-    g.translate(480, 226 - ease((u-.78)*5)*115);
+    const quick=film.shots[0].pace==='beat';
+    g.translate(480, aboveCast ? 71 : quick ? 114 : 226 - ease((u-.78)*5)*115);
+    if(aboveCast)g.scale(.46,.46);
+    else if(quick)g.scale(.77,.77);
     g.globalAlpha = clamp((1-u)*6);
     g.rotate(-.065);
     const size = Math.min(194, 750/Math.max(1, Array.from(text).length));
@@ -38,7 +41,8 @@
     const u = clamp(progress), a = s.action, z = scale[s.size], v = s.variation;
     const energy = film.energy[Math.floor(t/film.energyStep)] || 0;
     const pulse = 1 + .04*energy;
-    const beat = Math.max(0,...film.beats.filter(b=>b<=t && b>t-.22).map(b=>1-(t-b)/.22));
+    const beats = s.pace==='beat' ? film.rhythm.grid : film.beats;
+    const beat = Math.max(0,...beats.filter(b=>b<=t && b>t-.22).map(b=>1-(t-b)/.22));
     const box = (x,y,w,h,c) => { g.fillStyle=c; g.fillRect(round(x),round(y),round(w),round(h)); };
     function sprite(id,x,y,w,angle=0,frame=0,cols=1,h=0) {
       const im = images[id], sw = im.width/cols;
@@ -99,7 +103,7 @@
         if(y>488)box(px-6,450+i%67,14,3,'#cae5ffb0');
       }
     }
-    if(a==='aurora'||a==='sky') {
+    if(a==='aurora'||a==='sky'||a==='pair.stars') {
       g.save();g.globalCompositeOperation='screen';
       for(let i=0;i<960;i+=6) {
         const y=84+sin(i*.009+t*1.3)*42+sin(i*.021-t)*16;
@@ -114,7 +118,84 @@
     }
     const base=452, w=402*z*(1+.06*q);
     if(window.customActions[a]) window.customActions[a]({g,s,u,t,elapsed,sprite,actor,star,heart,glow,box,beat,energy,images});
-    else if(a==='aurora') {
+    else if(PixelCast.clips.has(a)){
+      const c=PixelCast.clips.get(a), moving=/\.(walk|run|rush)$/.test(a);
+      const cycles=Math.max(1,round((s.end-s.start)/c.seconds));
+      const limit=film.title && s.start<film.titleDuration?302:398;
+      const h=Math.min(limit/(a.endsWith('.jump')?1.19:moving?1.03:1),355*z*(1+.04*q));
+      const margin=c.width*h/c.height/2+10;
+      const dx=moving?(s.flip?-1:1)*(u-.5)*230:0;
+      const cx=Math.max(margin,Math.min(W-margin,x+dx));
+      g.fillStyle='#24123659';g.beginPath();g.ellipse(cx,base-2,margin*.77,10,0,0,PI*2);g.fill();
+      PixelCast.draw(g,a,moving?(u*cycles)%1:u,cx,base,h,{flip:s.flip});
+    }
+    else if(a==='phone'||a==='battery') {
+      const ring=s.missed?0:sin(u*PI*5)*(1-u);
+      const px=x+12*ring, py=217+25*(1-ease(2*u));
+      box(0,0,W,H,'#190c365e');
+      border(px-111,py-181,222,376,'#252039');
+      box(px-94,py-137,188,277,'#403862');
+      box(px-30,py-164,60,8,'#ad91a5');
+      box(px-14,py+157,28,18,'#fae4af');
+      if(a==='phone') {
+        sprite(v%2?'boy':'girl',px,py-42,116,0,Math.min(3,Math.floor(u*4)),4,134);
+        if(s.missed) {
+          box(px-60,py+72,120,35,'#f35a73');
+          for(let k=-2;k<=2;k++)for(const dir of [-1,1])box(px+5*k,py+86+dir*5*k,6,6,'#fff1bc');
+          box(px-94,py-137,188,277,'rgba(19,10,38,'+ease(u)*.84+')');
+        } else for(const dir of [-1,1]) {
+          box(px+dir*44-27,py+75,54,36,dir<0?'#ff5967':'#47e5b4');
+          for(let k=0;k<3;k++) {
+            const dx=px+dir*(140+21*k+9*ring);
+            box(dx,py-42-k*12,9,55+k*24,k<=Math.floor(4*u)?'#ffe598':'#ac768a');
+          }
+        }
+      } else {
+        border(px-68,py-37,132,72,'#130e30');
+        box(px+69,py-18,10,34,'#ffeac7');
+        for(let i=0;i<5;i++)box(px-60+i*24,py-29,19,56,
+          i<5-Math.floor(6*u)?(u>.52?'#ff555d':'#62f0bb'):'#4d3556');
+        if(u>.67){box(px-6,py-112,12,37,'#ff6548');box(px-6,py-68,12,12,'#ff6548');}
+      }
+    } else if(a==='pin') {
+      const y=278+34*sin(v*2), f=ease(u*1.7);
+      for(let k=0;k<24*f;k++) {
+        const p=k/24;
+        box(x-360+360*p,y+80*(1-p)+32*sin(p*PI*3),12,9,'#fff3c1');
+      }
+      const ty=y-18-176*(1-f);
+      if(f>.85)glow(x,y,40+120*u);
+      for(let i=0;i<9;i++)box(x-i*8,ty-8*i,8+16*i,10,'#ff485a');
+      box(x-64,ty-120,136,59,'#ff485a');box(x-48,ty-136,104,17,'#ff485a');
+      box(x-24,ty-112,56,44,'#fff1b9');star(x-40,ty-118,11);
+    } else if(a==='erase') {
+      box(0,0,W,H,'#20153875');
+      for(let k=0;k<3;k++){
+        const f=ease(u*2-.35*k), px=x+(k-1)*202*(1-f), py=99+f*219;
+        g.save();g.translate(px,py);g.scale(1-.84*f,1-.84*f);
+        border(-83,-58,166,144,'#fff2d8');
+        sprite(['river-park','station','winter-cafe'][(v+k)%3],0,6,148,0,0,1,108);
+        g.restore();
+      }
+      border(x-89,293,178,121,'#be435f');
+      for(let k=-1;k<=1;k++)box(x+k*42-7,310,14,90,'#702845');
+      const lid=270-34*sin(u*PI);
+      box(x-108,lid,216,22,'#ff8c79');box(x-34,lid-14,68,16,'#ffebbb');
+    } else if(a==='counter') {
+      const value=s.keyword||'0', digits=Array.from(value);
+      const cell=Math.min(122,718/digits.length);
+      const left=Math.max(16,Math.min(W-16-cell*digits.length,x-cell*digits.length/2));
+      box(0,0,W,H,'#160c2a7d');
+      g.font='900 '+round(cell*.77)+'px "Microsoft YaHei",sans-serif';
+      g.textAlign='center';g.textBaseline='middle';
+      digits.forEach((ch,k)=>{
+        const px=left+cell*k, f=ease(2*u-.55*k/digits.length);
+        border(px+8,139,cell-16,173,'#241932');
+        g.fillStyle='#ffe7a1';g.fillText(ch,px+cell/2,225-35*(1-f),cell*.83);
+        box(px+5,221,cell-10,4,'#54223c45');
+        if(f>.78)star(px+cell-10,141,14*(1-u));
+      });
+    } else if(a==='aurora') {
       sprite('roof',480,318,1000);
       const id=['back1','back2','back3','back4'][u<.19?0:u<.42?1:u<.78||v%2===0?2:3];
       sprite(id,x,base-w*.48,w);
@@ -265,7 +346,7 @@
     if(s.foreground)sprite(s.foreground,480+(camera-.5)*87,270,1060,0,0,1,560);
     if(t<film.titleDuration && film.title) {
       box(0,0,W,H,'rgba(21,10,54,'+.34*clamp((film.titleDuration-t)*3)+')');
-      title(g,film.title,t,film.titleDuration);
+      title(g,film.title,t,film.titleDuration,PixelCast.clips.has(a));
     }
   }
 
@@ -288,6 +369,7 @@
   }
   async function start() {
     film=await (await fetch('timeline.json')).json();
+    await PixelCast.load(film.shots.map(s=>s.action));
     await Promise.all(Object.entries(film.art).map(async ([id,path])=>{
       const img=images[id]=new Image();img.src=path;
       try{await img.decode();}catch{throw Error('Missing image '+path);}

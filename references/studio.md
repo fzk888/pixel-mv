@@ -1,4 +1,4 @@
-# Pixel MV 2.0 运行手册
+# Pixel MV 2.2 运行手册
 
 ## 从本地歌曲开始
 
@@ -21,6 +21,33 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 - --instrumental 用于纯音乐。--resume 保留项目调整，从 web/timeline.json 读取，重做分析另开目录。音源路径在 source.json，迁移时可以传 --audio 指向同版原文件。项目不打包歌曲。
 - 把工程和输出放在剩余空间足够的本地磁盘。解码缓存在内存，逐帧管道送编码器，失败会移除本次 .part.mp4。输出目录要支持硬链接。仅清理得到授权的工作文件。
 
+## 节奏与切点
+
+新建时可选 `--mode auto`（默认）、`narrative`、`beat`、`mixed`。自动模式用每句字词密度、重复句、分段能量估计快段占比，长间奏按约四秒分窗。快段占比达到 72% 选卡点，18% 至 72% 之间选混合，其余选叙事。混合按局部快慢调度，段落相近时可能只有一种节奏。模型没有分离人声，听感重音需结合歌词核实。
+
+卡点优先采用平滑后的检测拍点，慢拍细分到半拍，按瞬态峰值、停顿和句速留出长镜。检测不到可用拍点会退回叙事。已核实固定拍速时可指定主拍 BPM 和任意一个主拍的绝对秒数，覆盖切镜网格。例中 75 BPM 和 0 秒仅作示范。
+
+```powershell
+& $py $mv --project ./studio/beat --audio ./song.flac --lyrics ./song.lrc --mode beat --bpm 75 --offset 0 --plan-only
+& $py $mv --project ./studio/beat --resume --from 0 --to 8 --out ./studio/beat-check.mp4
+```
+
+时间轴的 rhythm.grid 保存独立拍点网格，accents 为音频瞬态峰值，pace 和 keyword 标明镜头节奏与意象。rhythm.json 汇总镜头密度、硬切次数、快镜偏离网格超过一帧的位置、距峰值 65 毫秒内的切点数和较长停留。网格偏差按计划时间统计，不能证明真实鼓点准确。用 `--resume --plan-only` 复核手改时间轴，保留原工程的画布与动作。更换模式或重新分析请新建工程。
+
+<a id="cast"></a>
+## 双主角动作图鉴
+
+在技能目录运行 `python scripts/gallery.py cast.html`，输出文件需用新名字。浏览器直接打开生成的 HTML，原画和播放器都在里面。可选角色、搜动作、暂停逐帧、镜像、切换背景，也可另存透明单帧或三帧横排图。图鉴循环预览，MV 中走跑按时长循环，其他动作在一镜内依次播放并停在最后一帧。
+
+点「复制分镜参数」，把例如 `{"action":"pair.selfie","flip":false}` 里的字段合入新工程 `web/timeline.json` 的目标镜头，保留原来的起止时间、背景、景别等字段。保存后用 `--resume` 预览。2.1 及更早工程没有这些资源，不能只粘贴参数。
+
+| 角色前缀 | 动作名，前缀和动作之间用英文点号 |
+|---|---|
+| pair | bouquet 送花、selfie 合影、tissue 递纸巾、hug 拥抱、hands 牵手、part 松手、rush 牵手跑、five 击掌、umbrella 共伞、argue 争吵、sorry 道歉、stars 搭肩看星 |
+| boy 或 girl | walk 走、run 跑、jump 跳、wave 挥手、reach 挽留、cry 抹泪、call 接电话、sing 演唱、listen 戴耳机、shy 害羞、alone 抱膝、letter 读信 |
+
+这套动作参考双人定稿，用 AI 辅助绘制完整角色，代码按整帧播放。每组 3 张关键帧，适合短镜头。检查头身比例、配饰和手持道具是否连贯。分镜初选会按句中的「她」「女生」「女孩」选择女主，缺少主语时单人动作默认男主，需结合上下文复核。图鉴模板位于 assets/cast.html，原画和清单位于 assets/motion。
+
 <a id="actions"></a>
 ## 内置动作与扩展
 
@@ -34,6 +61,7 @@ web/timeline.json 是可编辑主文件。根节点含 title、titleDuration、d
 | aurora / sky / storm / train / boat | 并肩看极光、流星、乌云、列车、窗外渡船 |
 | album / project / journey / arcade | 活动照片、放映厅、地图旅行、跳台收集 |
 | drop / heart / clock / letter / disc / chime / carousel | 水滴波纹、心碎或复合、怀表、信封、唱片、风铃、旋转木马 |
+| phone / battery / pin / erase / counter | 来电振动、电量耗尽、地图落针、删除照片、数字翻牌（keyword 填要显示的数字） |
 
 在 [导演脚本](../scripts/director.py) 的 SETS 中查看透视相容的背景，bg 填 art 中的键。size 可取远景、全景、中景、近景、特写。focus 为归一化横向位置，通常取 0.35 到 0.65。move 可取 push、pull、left、right。transition 可取 cut、door、iris、whip、paper、tiles，首镜用 cut。variation 为同动作变体序号，hero 为候选高光，broken 控制心是否裂开。可选 foreground 为透明前景键，petals 开启飘叶。
 
@@ -67,6 +95,6 @@ customActions.post = ({g, u, sprite, glow, box}) => {
 & $py $mv --project ./studio/song --resume --out ./studio/final.mp4
 ```
 
-短片每 0.5 秒、长片每 3 秒抽样。核查 .review 内的时间索引、总览、首段近静音候选、hero 图片和 audit.json。低运动筛查按 5 Hz 比较去字幕区域相邻帧灰度差，忽略镜头前 0.35 秒。粒子会造成假变化，暗场也可能被标记，需回看。输出时长与指定区间偏差超过一帧加 50 毫秒会报错。部分预览的 audit.json 使用全曲秒数，index.json 使用片内秒数。
+含卡点的短片每 0.2 秒、长片每 0.5 秒抽样，叙事段分别为 0.5 秒和 3 秒。核查 .review 内的时间索引、总览、首段近静音候选、hero 图片和 audit.json。含快镜的导出逐帧比较去字幕区域灰度差，weakCutSeconds 标记硬切前后画面差异过小的时间，lowMotionSeconds 标记镜内低运动。纯叙事按 5 Hz 筛查，忽略镜头前 0.35 秒。粒子会造成假变化，暗场也可能被标记，需回看。输出时长与指定区间偏差超过一帧加 50 毫秒会报错。部分预览的 audit.json 使用全曲秒数，index.json 使用片内秒数。
 
 对照认可样片列每 17 秒内的主体事件、景别跳变、转场因果与可截图画面。找出只剩镜头平移、立绘原地晃动、背景重复和歌词不对应的段落，先改动作和结果。把起止各向外延一秒连同接点复渲染。需要逐帧检查时用 review.py --step 0.1。正式交付前按 [验收清单](production.md) 逐项核实。

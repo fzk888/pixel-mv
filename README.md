@@ -1,6 +1,6 @@
 <div align="center">
 
-# Pixel MV 2.0 · 像素歌词 MV
+# Pixel MV 2.2 · 像素歌词 MV
 
 把一首歌交给 Codex，从识别歌词、设计分镜、驱动角色，到导出可继续精修的像素 MV。
 
@@ -12,7 +12,7 @@
 
 </div>
 
-## 2.0 装好以后能做什么？
+## 2.2 装好以后能做什么？
 
 附上一首歌，输入 **“用 $pixel-mv 做完全曲”**。Codex 可以从音轨起步，在本地建立独立工程，先做一段样片，再精修全曲。已有逐字稿或 LRC 也可以一起提供。
 
@@ -20,16 +20,32 @@
 
 *2.0 脚本实跑 · 中文测试旁白与 LRC · 自动分镜片段，动图无声。页首《枫》是原项目多轮精修后的效果。*
 
-| 环节 | 2.0 已经能直接运行的部分 |
+用 `python scripts/gallery.py cast.html` 生成[双主角动作图鉴](references/studio.md#cast)。双击生成的 HTML 就能离线看动作、选帧和导出透明 PNG。
+
+| 环节 | 2.2 已经能直接运行的部分 |
 | --- | --- |
 | 听歌 | 读取本地音轨，估算首音、节拍与能量，使用本地 Whisper 转写，支持 LRC 和逐字 JSON |
 | 分镜 | 初选机位和动作，区分重复句，覆盖前奏、间奏和尾奏，输出可编辑的分镜表 |
 | 表演 | 41 张场景底图、13 组三帧动作，另有角色表情、独立道具和前景层，共 83 个 WebP 文件 |
-| 动画 | 35 种动作与场景程序，包括递票、打雪仗、极光、地图跳台、电影放映、水滴波纹。支持硬切和五种动态转场 |
+| 双主角 | 新增男女各 12 组单人动作、12 组双人互动。每组 3 张完整人物关键帧，支持镜像与按镜头时长播放 |
+| 动画 | 40 种动作与场景程序，包括递票、打雪仗、极光、地图跳台、电影放映、水滴波纹、来电、电量、地图落针、删除照片和数字翻牌。支持硬切和五种动态转场 |
 | 字幕 | 全曲共用一条变红进度，转场时不重置。行时间可以用识别结果辅助对齐 |
 | 导出与复看 | 导出任意片段或完整 1080p MP4，同时输出连帧图、高光候选、解码和低运动检查结果 |
 
 **想达到《枫》的完成度，关键在样片之后。** 自动分镜用关键词和拍点给出第一版，识别可能漏唱词或认错同音字，内置画风偏双人、城市和四季。Skill 会指导 Codex 按新歌重写薄弱段、补动作、检查两遍副歌和转场。没有一键保证相同水准的评分机制。
+
+## 选哪种剪辑节奏？
+
+| 想看的效果 | 可以直接这样说 | 新工程参数 |
+| --- | --- | --- |
+| 按歌词和曲段自动判断 | 用 $pixel-mv 做这首歌 | 默认 auto |
+| 像《枫》一样留足人物互动时间 | 用叙事模式，给牵手和转身留时间 | `--mode narrative` |
+| 像《10000 小时》一样密集切镜 | 多用不同的像素画面直接卡点，一句可以切好几镜 | `--mode beat` |
+| 让不同段落有快慢变化 | 用混合模式，轻声处留白，密集段按拍切 | `--mode mixed` |
+
+卡点模式会把一句里的数字、物件和动作拆开安排。例如数字翻牌后切到地图落针，再切到照片掉进回收站，底部歌词进度不中断。换一首歌会重新计算切点。混合模式根据局部能量、重复句和字词密度判断，指定主副歌范围时还需按实际段落复核。
+
+在 `review.md` 看每镜对应的词和动作，在 `rhythm.json` 看切镜密度、偏离网格的位置和靠近音频峰值的次数。成片检查还会标记硬切前后变化太小的镜头。[查看卡点设计与复核方法](references/direction.md#beat) · [手动校准 BPM 和首拍](references/studio.md)
 
 ## 一句歌词，怎么拍成几个镜头？
 
@@ -56,7 +72,7 @@ git clone https://github.com/fzk888/pixel-mv.git "$HOME/.agents/skills/pixel-mv"
 - Windows　`%USERPROFILE%\.agents\skills\pixel-mv\SKILL.md`
 - macOS / Linux　`~/.agents/skills/pixel-mv/SKILL.md`
 
-**从 1.x 升级**　通过 Git 安装的用户可在原技能目录运行 `git pull --ff-only`。ZIP 用户先保留自己改过的文件，再替换技能目录。重新打开 Codex，项目和素材请放在技能目录之外。
+**从旧版本升级**　通过 Git 安装的用户可在原技能目录运行 `git pull --ff-only`。ZIP 用户先保留自己改过的文件，再替换技能目录。重新打开 Codex，项目和素材请放在技能目录之外。
 
 在制作项目里打开 Codex，输入 `$pixel-mv`。如果列表暂时没有显示，重启 Codex。附上音频，有歌词时间轴、参考视频或喜欢的样片也可以一起发。
 
@@ -86,7 +102,7 @@ python3 "$skill/scripts/setup.py" ./studio
 ./studio/.venv/bin/python "$skill/scripts/mv.py" --project ./studio/song --audio "./song.flac" --title "歌名" --language zh
 ```
 
-打开 `studio/song/draft.mp4` 看初稿，查看 `review.md` 找到疑似漏词或重复构图，编辑 `web/timeline.json` 与 `web/custom.js` 后用 `--resume --out 新文件.mp4` 重渲染。首次只想排分镜可加 `--plan-only`。更多参数、离线模型、指定片段和新增动作见 [2.0 运行手册](references/studio.md)。
+打开 `studio/song/draft.mp4` 看初稿，查看 `review.md` 找到疑似漏词或重复构图，编辑 `web/timeline.json` 与 `web/custom.js` 后用 `--resume --out 新文件.mp4` 重渲染。首次只想排分镜可加 `--plan-only`。更多参数、离线模型、指定片段和新增动作见 [运行手册](references/studio.md)。
 
 <a id="demo"></a>
 ## 跑一遍仓库里的 4 秒示例
@@ -95,7 +111,7 @@ python3 "$skill/scripts/setup.py" ./studio
 
 下载后双击 `assets/example.html`，用浏览器就能看无声循环。打开 [示例源码](assets/example.html) 可以修改信封、星星和列车的动作；[Canvas 工具](assets/pixel-mv.js) 负责按时间绘制镜头、转场和逐字字幕。
 
-这段入门示例完全由代码绘制。2.0 主流程另有《枫》工程的 AI 辅助像素美术与分帧精灵，配合 Canvas 代码控制表演。仓库不附带歌曲录音、完整歌词或识别模型。
+这段入门示例完全由代码绘制。主流程另有《枫》工程的 AI 辅助像素美术与分帧精灵，配合 Canvas 代码控制表演。仓库不附带歌曲录音、完整歌词或识别模型。
 
 <details>
 <summary><strong>把示例导出为 1080p MP4</strong></summary>
@@ -131,4 +147,4 @@ python "$HOME/.agents/skills/pixel-mv/scripts/review.py" demo.mp4 review --start
 | 接入歌曲、对齐歌词、单独导出某段、检查首尾和接点 | [制作与验收](references/production.md) |
 | 调整尺寸、帧率，生成全片总览与接点连帧 | [导出脚本](scripts/render.cjs) · [检查脚本](scripts/review.py) |
 
-逐字变色需要每个字的起止时间。直接调用底层组件时，只有整句时间会显示整行。2.0 命令行会补充估时，仍需听校拖音、连读和每次副歌的第一句。
+逐字变色需要每个字的起止时间。直接调用底层组件时，只有整句时间会显示整行。命令行会补充估时，仍需听校拖音、连读和每次副歌的第一句。

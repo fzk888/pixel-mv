@@ -22,22 +22,36 @@ def analyse(audio):
     frames = np.lib.stride_tricks.sliding_window_view(x, 1024)[::320]
     rms = np.sqrt(np.mean(frames[:, :320] ** 2, axis=1))
     active = np.flatnonzero(rms > .003)
-    flux = []
+    flux, bass = [], []
     prev = np.zeros(513)
     for i in range(0, len(frames), 512):
         spec = np.log1p(np.abs(np.fft.rfft(frames[i:i+512] * np.hanning(1024))))
         flux.extend(np.maximum(0, np.diff(spec, axis=0, prepend=prev[None, :])).sum(axis=1))
+        bass.extend(np.maximum(0, np.diff(spec[:, 2:10], axis=0, prepend=prev[None, 2:10])).sum(axis=1))
         prev = spec[-1]
     onset = np.maximum(0, flux - np.median(flux))
+    # Broadband attacks plus low-frequency drum accents. The window starts 32 ms
+    # before its centre. Keep peaks independent of the grid for later review.
+    attack = onset + 5 * np.maximum(0, bass - np.median(bass))
+    threshold = float(np.percentile(attack, 86))
+    peaks = [round(i/50+.032, 4) for i in range(1, len(attack)-1)
+             if attack[i-1] < attack[i] >= attack[i+1] and i/50+.032 < len(audio)/RATE
+             and attack[i] >= threshold and attack[i] > 0]
     period = max(range(16, 51), key=lambda n: onset[:-n] @ onset[n:])
-    phase = max(range(period), key=lambda n: onset[n::period].sum())
+    phase = max(range(period), key=lambda n: attack[n::period].sum())
     beats = []
-    for i in range(phase, len(onset), period):
-        a = max(0, i - 4)
-        beats.append((a + int(np.argmax(onset[a:i+5]))) / 50)
+    if onset.any() and len(onset) > 2*period:
+        for i in range(phase, len(onset), period):
+            a = max(0, i - 4)
+            hit = a + int(np.argmax(attack[a:i+5]))
+            if attack[hit] == 0:
+                hit = i
+            pos = hit/50+.032
+            if pos < len(audio)/RATE:
+                beats.append(round(pos, 4))
     energy = np.clip(rms / max(float(np.percentile(rms, 96)), .0001), 0, 1)
     return dict(duration=len(audio)/RATE, firstSound=int(active[0])/50 if len(active) else None,
-                bpmEstimate=round(3000/period, 1) if onset.any() else None, beats=beats if onset.any() else [],
+                bpmEstimate=round(3000/period, 1) if beats else None, beats=beats, accents=peaks,
                 energyStep=.1, energy=[round(float(energy[i:i+5].mean()), 3) for i in range(0, len(rms), 5)])
 
 

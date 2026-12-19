@@ -1,0 +1,129 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>像素动作图鉴 · Pixel MV</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f2e9;color:#242338;font:14px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button{border:0;background:none;padding:0}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #eb8666;outline-offset:2px}button:hover{color:#bf412c}header{display:flex;align-items:center;gap:14px;border-bottom:1px solid #dad5ce;padding:18px 0;margin-bottom:25px}main{max-width:1410px;margin:auto;padding:0 4vw 44px}h1{font-size:19px;letter-spacing:.04em;margin:0}header i,.id,.index,small{font:12px ui-monospace,Consolas,monospace;letter-spacing:.05em}header i{border-left:1px solid #c2bab6;padding-left:14px;font-weight:bold}header span{margin-left:auto;color:#6c6871}#logo{image-rendering:pixelated}section{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:3vw}article{position:sticky;top:16px;align-self:start}
+.stage{position:relative;border-radius:18px;overflow:hidden;background:#252441;box-shadow:0 3px 0 #271f43}#scene{display:block;width:100%;height:auto}.top{position:absolute;inset:14px 15px auto;display:flex;align-items:center;justify-content:space-between}.top>*{color:white;background:#221735aa;border-radius:20px;padding:6px 12px;font-size:12px}.top button:hover{color:#ffcd85}.index{font-weight:bold}.title{display:flex;align-items:center;gap:12px;margin:22px 0 14px}h2{font-size:24px;line-height:1.2;margin:0}.id{color:#797481;letter-spacing:0}.tools{display:flex;align-items:center;gap:13px}.push{margin-left:auto}#play{width:41px;height:41px;background:#29253d;color:white;font:16px Arial;border-radius:50%;flex:none}#play:hover{background:#c64837}select,#flip{border:1px solid #ccc7bf;background:transparent;border-radius:8px;padding:5px 8px;font-size:13px}#flip.active{background:#242338;color:white}input[type=range]{width:25%;flex:1;accent-color:#e06443;cursor:pointer}#time{font:12px monospace;color:#565264}#strip{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:16px 0}.frame{border:2px solid transparent;background:#fffcf5;position:relative;border-radius:11px}.frame.on{border-color:#e56640}.frame canvas{display:block;width:100%}.frame small{position:absolute;left:7px;top:5px;color:#746b74;font-size:10px}.actions{display:flex;gap:10px}.actions button{flex:1;font-size:14px;font-weight:600;padding:11px 5px;border:1px solid #2a2639;border-radius:10px}.actions button:last-child{background:#29253d;color:#fff}.actions button:hover{background:#e36644;color:#fff;border-color:#e36644}
+nav{display:flex;align-items:center;gap:4px;margin:0 0 17px}nav button{white-space:nowrap;padding:8px 12px;border-radius:20px;font-weight:600}nav button.on{color:#fff;background:#29253d}input[type=search]{min-width:75px;width:30%;border:1px solid #d8d1c6;border-radius:10px;background:#fffcf7;padding:8px 11px;font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{border:2px solid transparent;border-radius:13px;background:#fffcf6;position:relative;overflow:hidden;padding-bottom:12px;font-weight:600;line-height:1.2}.card:hover{background:#fff5df}.card.on{border-color:#db603e;background:#ffe6ca;color:#983b27}.card canvas{width:100%;display:block}.card small{position:absolute;top:9px;left:10px;letter-spacing:0;font-size:11px;color:#877d7e}.card span{margin-left:6px;font-weight:400;font-size:11px;color:#857675}.card.on:after{content:"";position:absolute;right:9px;top:9px;width:8px;height:8px;background:#e56843;border-radius:50%}
+@media(min-width:1400px){.grid{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:960px){section{grid-template-columns:1fr 1fr}.grid{grid-template-columns:repeat(2,1fr)}nav{flex-wrap:wrap}nav button{padding:6px 10px}input[type=search]{width:100%}.tools{gap:6px}.id{display:none}.card span{display:none}}
+@media(max-width:720px){header{margin:0 0 13px;padding:12px 0}header i{display:none}header span{font-size:12px}h1{font-size:17px}main{padding:0 12px 30px}section{display:block}article{position:relative;top:0}h2{font-size:20px}.title{margin:18px 0 10px}.tools{gap:8px}#strip{margin:10px 0}.id{display:inline}.grid{grid-template-columns:repeat(3,1fr);gap:7px}nav{margin:20px 0 10px;gap:5px}nav button{padding:7px 10px}input[type=search]{flex:1;width:24%}.card{font-size:12px}.card small{top:5px;left:5px;font-size:9px}.frame small{font-size:8px;left:3px}.top{inset:8px 8px auto}.top>*{font-size:10px}}
+</style></head><body><main>
+<header><canvas width="11" height="9" style="width:34px" id="logo"></canvas><h1>像素动作图鉴</h1><i>PIXEL MV</i><span id="total">正在载入原画</span></header>
+<section><article>
+<div class="stage"><canvas id="scene" width="880" height="520"></canvas>
+<div class="top"><span class="index" id="number"></span><button id="bg">暮色天台　◐</button></div></div>
+<div class="title"><h2 id="name">加载中</h2><code class="id" id="code"></code><div class="push"></div><button id="prev" aria-label="上一个动作">◀</button><button id="next" aria-label="下一个动作">▶</button></div>
+<div class="tools"><button id="play" aria-label="播放或暂停">Ⅱ</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="动作进度"><output id="time"></output><select id="rate" aria-label="速度"><option value=".5">0.5×</option><option selected value="1">1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option></select><button id="flip">镜像</button></div>
+<div id="strip"></div><div class="actions"><button id="copy">复制分镜参数</button><button id="frame">保存当前帧</button><button id="export">导出三帧图</button></div>
+</article><aside><nav><button class="on" data-role="">全部</button><button data-role="pair">双人</button><button data-role="boy">男生</button><button data-role="girl">女生</button><input type="search" id="search" class="push" placeholder="搜索动作" aria-label="搜索动作"></nav><div class="grid" id="grid"></div></aside></section>
+</main>
+<script src="actors.js"></script>
+<script>
+const $=s=>document.getElementById(s), cast=window.PixelCast, logo=$('logo').getContext('2d');
+['01110001110','12221012221','12322122221','12222222221','01222222210','00122222100','00012221000','00001210000','00000100000'].forEach((s,y)=>[...s].forEach((k,x)=>{if(+k){logo.fillStyle=['','#211933','#ee5e45','#fff7d2'][k];logo.fillRect(x,y,1,1)}}));
+let all=[],items=[],clip,role='',play=true,flip=false,phase=0,last=0,mode=0,frame=0;
+const can=$('scene'),g=can.getContext('2d'),sky=document.createElement('canvas');sky.width=220;sky.height=130;
+function paintSky(){
+  const p=sky.getContext('2d'),r=(x,y,w,h,c)=>{p.fillStyle=c;p.fillRect(x,y,w,h)};
+  if(mode===1){r(0,0,220,130,'#fae8ce');return}
+  if(mode===2){for(let y=0;y<130;y+=6)for(let x=0;x<220;x+=6)r(x,y,6,6,(x+y)%12?'#e6e2e0':'#fffcfb');return}
+  const grad=p.createLinearGradient(0,0,0,104);
+  ['#25234e','#53478b','#af6d9b','#ff997f','#ffce81'].forEach((c,i)=>grad.addColorStop(i/4,c));
+  r(0,0,220,130,grad);
+  const rand=i=>Math.abs(Math.sin(i*78.23+43)*991)%1;
+  for(let i=0;i<65;i++)r(Math.floor(rand(i)*220),Math.floor(rand(i+75)*62),1,1,'#ffe4b7bb');
+  for(const [x,y] of [[19,39],[62,25],[177,45],[149,19],[196,30]]){
+    r(x-1,y,3,1,'#ffebaf');r(x,y-1,1,3,'#fffbd3');
+  }
+  for(let y=-9;y<=9;y++){const w=Math.round(Math.sqrt(90-y*y));r(43-w,42+y,w*2,1,'#fff5cb')}
+  for(let j=0;j<17;j++){const x=Math.floor(rand(j+100)*210),y=Math.floor(50+rand(j+130)*34);r(x,y,25,1,'#ffd38966');r(x-5,y+1,15,1,'#ffd38955')}
+  for(let k=0;k<2;k++)for(let i=0;i<25;i++){
+    const x=i*10,h=Math.floor(20+rand(i+k*26)*32),y=111-h+k*12;
+    r(x,y,9,60,k?'#352e56':'#71466f');r(x+3,y-3,4,4,k?'#352e56':'#71466f');
+    if(i%4===1){r(x+5,y-10,1,10,'#382d58');r(x+5,y-10,1,1,'#ff865c')}
+    for(let j=0;j<9;j++)for(let v=0;v<2;v++)if(rand(j+i*8+v*33)>.45)r(x+2+v*4,y+2+j*4,2,2,k?'#ffae67':'#ec9283');
+  }
+  for(let x=0;x<220;x+=18)r(x,91,2,19,'#211f3e');
+  r(0,90,220,2,'#211f3e');r(0,89,220,1,'#ffd077');r(0,108,220,22,'#57415e');r(0,108,220,1,'#b07785');
+  for(let j=0;j<3;j++){r(0,111+7*j,220,1,'#302842');for(let i=0;i<8;i++)r(i*36-16*j,112+7*j,1,6,'#3b2d4b')}
+}
+function paint(){
+  g.imageSmoothingEnabled=false;g.drawImage(sky,0,0,880,520);
+  const pair=clip.id.startsWith('pair'),height=clip.id.endsWith('jump')?306:354;
+  if(mode!==2){g.fillStyle=mode?'#46214526':'#110e2859';g.beginPath();g.ellipse(440,451,pair?185:97,13,0,0,Math.PI*2);g.fill()}
+  frame=cast.draw(g,clip.id,phase,440,450,height,{flip});
+  $('seek').value=phase*1000;$('time').textContent=(phase*clip.seconds).toFixed(2)+' s';
+  [...$('strip').children].forEach((el,i)=>el.classList.toggle('on',i===frame));
+}
+function playing(on){play=on;$('play').textContent=on?'Ⅱ':'▶'}
+function start(c){
+  clip=c;phase=0;last=0;playing(true);
+  $('name').textContent=c.name;$('code').textContent=c.id;
+  $('number').textContent='#'+String(all.indexOf(c)+1).padStart(2,'0')+'　'+who(c)+'　/　'+c.seconds+' s';
+  [...$('grid').children].forEach(el=>el.classList.toggle('on',el.dataset.id===clip.id));
+  strip();paint();
+}
+function strip(){
+  $('strip').replaceChildren();
+  for(let i=0;i<3;i++){
+    const el=document.createElement('button');el.className='frame';el.innerHTML='<small>0'+(i+1)+'</small><canvas width="320" height="216"></canvas>';
+    cast.draw(el.lastChild.getContext('2d'),clip.id,0,160,199,180,{frame:i,still:true,flip});
+    el.onclick=()=>{playing(false);phase=[.05,.45,clip.id.endsWith('.jump') ? .9 : .68][i];paint()};$('strip').append(el);
+  }
+}
+function who(c){return {boy:'男生',girl:'女生',pair:'双人'}[c.id.split('.')[0]]}
+function grid(){
+  const v=$('search').value.trim().toLowerCase();
+  items=all.filter(c=>c.id.startsWith(role)&&(c.name+c.id+who(c)).includes(v));$('grid').replaceChildren();
+  if(!items.length){$('grid').textContent='未找到动作';return}
+  items.forEach(c=>{
+    const el=document.createElement('button');el.className='card';el.dataset.id=c.id;
+    el.innerHTML='<small>'+String(all.indexOf(c)+1).padStart(2,'0')+'</small><canvas width="330" height="252"></canvas>'+c.name+'<span>'+who(c)+'</span>';
+    const ctx=el.querySelector('canvas').getContext('2d');
+    const show=i=>{ctx.clearRect(0,0,330,252);cast.draw(ctx,c.id,0,165,226,178,{frame:i,still:true})};
+    const focus=/hug|hands|umbrella|stars|selfie/.test(c.id)?2:1;show(focus);
+    el.classList.toggle('on',clip?.id===c.id);
+    el.onclick=()=>{start(c);if(innerWidth<=720)scrollTo({top:0,behavior:'smooth'})};
+    el.onpointerenter=()=>show(0);el.onpointerleave=()=>show(focus);$('grid').append(el);
+  });
+  if(!items.includes(clip))start(items[0]);
+}
+function tick(t){
+  if(play&&clip){
+    if(last)phase=(phase+Math.min(.08,(t-last)/1000)*Number($('rate').value)/clip.seconds)%1;
+    paint();
+  }
+  last=t;requestAnimationFrame(tick);
+}
+function change(d){if(items.length)start(items[(items.indexOf(clip)+d+items.length)%items.length])}
+function save(multi){
+  const filename=clip.id+(multi?'-strip':'-'+(frame+1))+'.png';
+  const c=document.createElement('canvas');c.width=640*(multi?3:1);c.height=512;
+  const ctx=c.getContext('2d');
+  for(let j=0;j<(multi?3:1);j++)cast.draw(ctx,clip.id,phase,320+j*640,480,430,{frame:multi?j:frame,still:true,flip});
+  c.toBlob(blob=>{
+    const el=document.createElement('a');el.href=URL.createObjectURL(blob);el.download=filename;el.click();setTimeout(()=>URL.revokeObjectURL(el.href),8000);
+  });
+}
+async function init(){
+  all=(await cast.load()).sort((a,b)=>a.id.split('.')[0]===b.id.split('.')[0]?0:['pair','boy','girl'].indexOf(a.id.split('.')[0])-['pair','boy','girl'].indexOf(b.id.split('.')[0]));
+  $('total').textContent=all.length+' 组动作　·　'+all.length*3+' 张原画';
+  paintSky();grid();requestAnimationFrame(tick);
+  document.querySelectorAll('[data-role]').forEach(el=>el.onclick=()=>{
+    document.querySelector('nav .on').classList.remove('on');el.classList.add('on');role=el.dataset.role;grid();
+  });
+  $('search').oninput=grid;
+  $('play').onclick=()=>playing(!play);$('scene').onclick=$('play').onclick;
+  $('flip').onclick=()=>{flip=!flip;$('flip').classList.toggle('active',flip);strip();paint()};
+  $('bg').onclick=()=>{mode=(mode+1)%3;$('bg').textContent=['暮色天台','暖色画纸','透明预览'][mode]+'　◐';paintSky();paint()};
+  $('prev').onclick=()=>change(-1);$('next').onclick=()=>change(1);
+  $('seek').oninput=()=>{playing(false);phase=+$('seek').value/1000;paint()};
+  $('frame').onclick=()=>save(false);$('export').onclick=()=>save(true);
+  $('copy').onclick=async()=>{
+    const s=JSON.stringify({action:clip.id,flip});
+    try{await navigator.clipboard.writeText(s);$('copy').textContent='已复制';setTimeout(()=>$('copy').textContent='复制分镜参数',1400)}
+    catch{prompt('复制分镜参数',s)}
+  };
+}
+init().catch(e=>{$('name').textContent='载入失败';$('code').textContent=e.message;console.error(e)});
+</script></body></html>

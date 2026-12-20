@@ -1,0 +1,98 @@
+[
+  {
+    "id": "pair.bouquet",
+    "name": "送花",
+    "sheet": 0,
+    "row": 0,
+    "seconds": 2.2,
+    "matte": "coast"
+  },
+  {
+    "id": "pair.selfie",
+    "name": "合影",
+    "sheet": 0,
+    "row": 1,
+    "seconds": 1.8,
+    "matte": "coast"
+  },
+  {
+    "id": "pair.hands",
+    "name": "牵手",
+    "sheet": 0,
+    "row": 2,
+    "seconds": 2,
+    "matte": "coast"
+  },
+  {
+    "id": "pair.hug",
+    "name": "拥抱",
+    "sheet": 1,
+    "row": 0,
+    "seconds": 1.9,
+    "matte": "coast"
+  },
+  {
+    "id": "pair.rush",
+    "name": "牵手奔跑",
+    "sheet": 1,
+    "row": 1,
+    "seconds": 0.66,
+    "matte": "coast"
+  },
+  {
+    "id": "pair.umbrella",
+    "name": "共撑雨伞",
+    "sheet": 1,
+    "row": 2,
+    "seconds": 2.4,
+    "matte": "coast"
+  },
+  {
+    "id": "girl.wave",
+    "name": "挥手",
+    "sheet": 2,
+    "row": 0,
+    "seconds": 1.5,
+    "matte": "coast"
+  },
+  {
+    "id": "boy.shy",
+    "name": "害羞",
+    "sheet": 2,
+    "row": 1,
+    "seconds": 1.8,
+    "matte": "coast"
+  },
+  {
+    "id": "girl.shy",
+    "name": "害羞",
+    "sheet": 2,
+    "row": 2,
+    "seconds": 1.8,
+    "matte": "coast"
+  },
+  {
+    "id": "boy.listen",
+    "name": "戴耳机",
+    "sheet": 3,
+    "row": 0,
+    "seconds": 1.9,
+    "matte": "coast"
+  },
+  {
+    "id": "girl.listen",
+    "name": "戴耳机",
+    "sheet": 3,
+    "row": 1,
+    "seconds": 1.9,
+    "matte": "coast"
+  },
+  {
+    "id": "pair.stars",
+    "name": "搭肩看星星",
+    "sheet": 3,
+    "row": 2,
+    "seconds": 2.4,
+    "matte": "coast"
+  }
+]

@@ -1,4 +1,4 @@
-"""Pixel MV 2.2: build an editable project, preview, export and inspect it."""
+"""Pixel MV 2.3: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -49,17 +49,38 @@ def prepare(args, folder, source):
         if not cues:
             raise SystemExit("No lyrics detected. Check the audio, supply --lyrics, or select --instrumental.")
     title = args.title if args.title is not None else source.stem
-    shots = plan(info, cues, title, args.mode or "auto", args.bpm, args.offset or 0)
-    folder.mkdir(parents=True, exist_ok=True)
-    web = folder/"web"
-    web.mkdir()
-    for name in ["index.html", "pixel-mv.js", "custom.js", "actors.js", "studio.js"]:
-        shutil.copy2(ROOT/"assets"/name, web/name)
-    shutil.copytree(ROOT/"assets"/"art", web/"art")
-    shutil.copytree(ROOT/"assets"/"motion", web/"motion")
+    style = args.style or "classic"
+    shots = plan(info, cues, title, args.mode or "auto", args.bpm, args.offset or 0, style=style)
     intro = max(1.2, shots[0]["end"]) if shots[0]["pace"] == "beat" else shots[0]["end"]
-    info.update(version="2.2", title=title, titleDuration=min(2.9, intro, info["duration"]*.7),
-                method=method, cues=cues, shots=shots, art={p.stem:"art/"+p.name for p in sorted((web/"art").glob("*.webp"))})
+    info.update(title=title, titleDuration=min(2.9, intro, info["duration"]*.7),
+                method=method, cues=cues, shots=shots)
+    return make_project(folder, source, info, style, raw)
+
+
+def make_project(folder, source, info, style, raw=None):
+    web = folder/"web"
+    web.mkdir(parents=True, exist_ok=True)
+    assets = ROOT/"assets"
+    pack = assets/"coast" if style == "coast" else assets
+    for name in ["pixel-mv.js", "custom.js", "actors.js", "studio.js"]:
+        shutil.copy2(assets/name, web/name)
+    html = (assets/"index.html").read_text(encoding="utf-8")
+    shutil.copytree(pack/"motion", web/"motion")
+    info.update(version="2.3", style=style)
+    info["cover"] = dict(action="pair.bouquet" if style=="coast" else "pair.hug",
+                         bg="summer0" if style=="coast" else "golden-bridge", frame=2,
+                         artist=info.get("cover", {}).get("artist", ""))
+    if style == "coast":
+        shutil.copytree(pack/"scenery", web/"scenery")
+        shutil.copy2(pack/"coast.js", web/"coast.js")
+        html = html.replace('<script src="studio.js">', '<script src="coast.js"></script><script src="studio.js">')
+        info["art"] = {f"board{i}":f"scenery/{i}.png" for i in range(4)}
+        info["caption"] = dict(base="#fff9eb", progress="#ff8177", outline="#33333c")
+    else:
+        shutil.copytree(assets/"art", web/"art")
+        info["art"] = {p.stem:"art/"+p.name for p in sorted((web/"art").glob("*.webp"))}
+        info.pop("caption", None)
+    (web/"index.html").write_text(html, encoding="utf-8")
     save(folder/"source.json", {"file":str(source), "bytes":source.stat().st_size})
     if raw is not None:
         save(folder/"asr.json", raw)
@@ -67,7 +88,27 @@ def prepare(args, folder, source):
     return info
 
 
+def validate_cues(info):
+    cues = info["cues"]
+    previous = 0
+    for i, cue in enumerate(cues, 1):
+        a, b = cue["start"], cue["end"]
+        if not (previous <= a < b <= info["duration"]+1e-6) or not cue["text"]:
+            raise ValueError(f"第 {i} 句为空、越界或时间重叠")
+        previous = b
+        spans = cue.get("times", cue.get("estimatedWordTimes"))
+        if spans is None:
+            continue
+        if len(spans) != len(cue["text"]):
+            raise ValueError(f"第 {i} 句有 {len(cue['text'])} 字和 {len(spans)} 个时间段，改词后请重校逐字时间")
+        for j, (left, right) in enumerate(spans, 1):
+            if not a <= left < right <= b+1e-6:
+                raise ValueError(f"第 {i} 句第 {j} 字时间越界或重叠")
+            a = right
+
+
 def inspect(info, folder, fps=30):
+    validate_cues(info)
     shots, cues = info["shots"], info["cues"]
     issues = []
     stats = check_rhythm(info, fps)
@@ -87,7 +128,9 @@ def inspect(info, folder, fps=30):
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句字级锚点不足一半')
         if c.get("confidence", 1) < .65:
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句识别置信度低')
-        if c.get("estimatedWordTimes"):
+        if c.get("uncertain"):
+            issues.append(f'{c["start"]:.2f}s 第 {i+1} 句待听校 {c["uncertain"]}')
+        if not c.get("times") and c.get("estimatedWordTimes"):
             timings.append(i+1)
         elif not c.get("times"):
             issues.append(f'{c["start"]:.2f}s 缺字级进度')
@@ -99,13 +142,15 @@ def inspect(info, folder, fps=30):
     if len(sizes)<4 or len(heroes)<3:
         issues.append("检查景别和高光数量是否满足片长要求")
     used = {}
-    rows = ["# 分镜复核", "", f'时长 {info["duration"]:.3f}s · 首个超过阈值的音频窗口 {info["firstSound"]}s · 估计 BPM {info["bpmEstimate"]}',
+    first = "未检测到" if info["firstSound"] is None else f'{info["firstSound"]}s'
+    rows = ["# 分镜复核", "", f'时长 {info["duration"]:.3f}s · 首个超过阈值的音频窗口 {first} · 估计 BPM {info["bpmEstimate"] or "未知"}',
             f'{len(shots)} 镜 · {len(set(s["action"] for s in shots))} 种动作 · {dict(sizes)}',
             f'高光候选（秒） {heroes}', f'字幕来源 {info["method"]} · {len(cues)} 句 · {len(timings)} 句含估时',
             f'模式 {stats["mode"]} · 每秒 {stats["shotsPerSecond"]} 镜 · 卡点 {stats["beatShots"]} 镜 · 硬切 {stats["hardCuts"]} 次']
     if stats.get("beatCuts"):
         peaks = "未检测到重音峰值" if stats["nearAccent"] is None else f'距音频峰值 65 ms 内 {stats["nearAccent"]}/{stats["beatCuts"]} 次'
         rows.append(f'最大网格偏差 {stats["maxGridErrorMs"]} ms · {peaks}')
+    rows.append(f'美术 {info.get("style","项目自定义")} · 时间轴 {info.get("version","旧版")}')
     rows += ["", "## 待看与待听", ""]
     table = ["", "## 镜头表", "", "|秒|节奏|歌词|意象|动作|场景|景别|运镜|衔接|", "|---|---|---|---|---|---|---|---|---|"]
     for i,s in enumerate(shots):
@@ -124,15 +169,40 @@ def inspect(info, folder, fps=30):
         table.append(f'|{s["start"]:.2f}–{s["end"]:.2f}|{s.get("pace","—")}|{line}|{word}|{s["action"]}|{s["bg"]}|{s["size"]}|{s["move"]}|{s["transition"]}|')
     rows += ["- "+m for m in issues]+table
     (folder/"review.md").write_text("\n".join(rows)+"\n", encoding="utf-8")
-    print("\n".join(rows[2:7]), flush=True)
+    print("\n".join(rows[2:rows.index("## 待看与待听")-1]), flush=True)
     print("Review:", folder/"review.md", flush=True)
 
 
-def audit_video(output, review, info, start, end, fps):
+def can_copy(source, duration):
+    probe = subprocess.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+        "stream=codec_name,start_time,duration:format=format_name", "-of", "json", str(source)])
+    meta = json.loads(probe)
+    stream = meta["streams"][0]
+    return ("mp4" in meta["format"]["format_name"].split(",") and stream["codec_name"] == "aac"
+            and float(stream.get("start_time", -1)) == 0
+            and abs(float(stream.get("duration", -1))-duration) < .001)
+
+
+def pcm_hash(path):
+    return subprocess.check_output([
+        "ffmpeg", "-v", "error", "-xerror", "-i", str(path), "-map", "0:a:0",
+        "-c:a", "pcm_f32le", "-f", "hash", "-hash", "sha256", "-"]).decode().strip()
+
+
+def audit_video(output, review, info, start, end, fps, copied_from=None):
     meta = json.loads((review/"index.json").read_text(encoding="utf-8"))
     durations = {s["codec_type"]:float(s["duration"]) for s in meta["streams"] if s["codec_type"] in ("video","audio")}
     if len(durations)!=2 or any(abs(d-(end-start)) > 1/fps+.05 for d in durations.values()):
         raise ValueError(f"Check A/V durations {durations} against {end-start}s")
+    starts = {s["codec_type"]:float(s["start_time"]) for s in meta["streams"] if s["codec_type"] in durations}
+    if any(abs(pos) > .001 for pos in starts.values()):
+        raise ValueError(f"Check nonzero A/V starts {starts}")
+    audio = {"mode":"copy" if copied_from else "aac"}
+    if copied_from:
+        audio["decodedHash"] = pcm_hash(output)
+        if audio["decodedHash"] != pcm_hash(copied_from):
+            raise ValueError("Decoded audio differs from the source after stream copy")
     # Ignore the bottom caption band. Low variation is a review signal, never an aesthetic score.
     rapid = any(s.get("pace")=="beat" and s["start"]<end and s["end"]>start for s in info["shots"])
     hz = fps if rapid else 5
@@ -157,7 +227,7 @@ def audit_video(output, review, info, start, end, fps):
             subprocess.run(["ffmpeg","-v","error","-ss",str(at-start),"-i",str(output),
                 "-frames:v","1","-update","1",str(review/f"hero-{i+1}.png")],check=True)
             highlights.append(round(float(at),2))
-    save(review/"audit.json", dict(songStart=start, songEnd=end, streams=durations,
+    save(review/"audit.json", dict(songStart=start, songEnd=end, streams=durations, starts=starts, audio=audio,
                                    lowMotionSeconds=still, weakCutSeconds=weak, heroSeconds=highlights))
     print("Low motion candidates (song seconds):",still,"Hero stills:", highlights)
 
@@ -177,10 +247,14 @@ def main():
     group.add_argument("--lyrics", type=Path, help="LRC or timed JSON array")
     group.add_argument("--asr-json", type=Path, help="Reuse a local segments/words transcript")
     group.add_argument("--instrumental", action="store_true")
-    p.add_argument("--resume", action="store_true", help="Read the edited timeline without regenerating it")
+    p.add_argument("--style", choices=["classic","coast"], help="Art and wardrobe for a new project")
+    action = p.add_mutually_exclusive_group()
+    action.add_argument("--restyle-from", type=Path, help="Rebuild visuals in a new folder, keeping cues and cuts")
+    action.add_argument("--resume", action="store_true", help="Read the edited timeline without regenerating it")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--plan-only", action="store_true")
     mode.add_argument("--preview", action="store_true")
+    mode.add_argument("--cover", action="store_true", help="Compose a standalone portrait cover for a 2.3 project")
     p.add_argument("--out", type=Path)
     p.add_argument("--chrome")
     p.add_argument("--from", dest="start", type=float, default=0)
@@ -196,18 +270,36 @@ def main():
         p.error("--align requires --lyrics")
     folder = args.project.resolve()
     web = folder/"web"
-    output = args.out.resolve() if args.out else folder/"draft.mp4"
+    output = args.out.resolve() if args.out else folder/("cover.png" if args.cover else "draft.mp4")
     review = output.with_suffix(".review")
-    if not args.plan_only and not args.preview and (output.exists() or review.exists()):
+    if args.cover and (args.to is not None or args.start or output.suffix.lower() != ".png"):
+        p.error("Use --cover with a PNG output and no clip range")
+    if not args.plan_only and not args.preview and (output.exists() or (not args.cover and review.exists())):
         p.error("Use a new --out filename")
-    if args.resume:
+    if args.resume and args.style:
+        p.error("Use --restyle-from with a new --project to change style")
+    if args.restyle_from:
+        if not args.style:
+            p.error("--restyle-from requires --style")
+        if folder.exists() and any(folder.iterdir()):
+            p.error("Restyle into a new empty project")
+    if args.resume or args.restyle_from:
+        base = args.restyle_from.resolve() if args.restyle_from else folder
         if args.title is not None or args.lyrics or args.asr_json or args.instrumental or args.mode or args.bpm:
-            p.error("Edit web/timeline.json on resume. For a new analysis use a new folder.")
-        source_info = json.loads((folder/"source.json").read_text(encoding="utf-8"))
+            p.error("Reuse the source timeline without analysis options.")
+        source_info = json.loads((base/"source.json").read_text(encoding="utf-8"))
         source = (args.audio or Path(source_info["file"])).resolve()
-        if source.stat().st_size != source_info["bytes"]:
+        if not (args.cover and args.resume) and source.stat().st_size != source_info["bytes"]:
             p.error("Audio size changed. Use the same recording or start a new project.")
-        info = json.loads((web/"timeline.json").read_text(encoding="utf-8-sig"))
+        info = json.loads((base/"web/timeline.json").read_text(encoding="utf-8-sig"))
+        if args.restyle_from:
+            info["shots"] = plan(info, info["cues"], info["title"], style=args.style, locked=True)
+            info.pop("cast", None)
+            if info["title"] and not info["titleDuration"]:
+                info["titleDuration"] = min(1.5, info["duration"]*.7)
+            make_project(folder, source, info, args.style)
+            if (base/"asr.json").is_file():
+                shutil.copy2(base/"asr.json", folder/"asr.json")
     else:
         if not args.audio:
             p.error("Provide --audio for a new project")
@@ -225,7 +317,11 @@ def main():
                 return str(source)
             return super().translate_path(path)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(web)))
+    # Browsers request all scene plates together. Allow a burst at startup.
+    class PreviewServer(ThreadingHTTPServer):
+        request_queue_size = 64
+
+    server = PreviewServer(("127.0.0.1", 0), partial(Handler, directory=str(web)))
     url = f"http://127.0.0.1:{server.server_port}/index.html"
     with server:
         if args.preview:
@@ -237,9 +333,15 @@ def main():
                 pass
             return
         end = args.to if args.to is not None else info["duration"]
-        command = ["node", str(ROOT/"scripts"/"render.cjs"), "--page", url, "--audio", str(source),
-                   "--out", str(output), "--width", str(args.width), "--height", str(args.width*9//16),
-                   "--from", str(args.start), "--to", str(end), "--fps", str(args.fps)]
+        command = ["node", str(ROOT/"scripts"/"render.cjs"), "--page", url, "--out", str(output)]
+        if args.cover:
+            command.append("--cover")
+        else:
+            command += ["--audio", str(source), "--width", str(args.width), "--height", str(args.width*9//16),
+                        "--from", str(args.start), "--to", str(end), "--fps", str(args.fps)]
+            copy = args.start == 0 and end == info["duration"] and can_copy(source, end)
+            if copy:
+                command += ["--audio-mode", "copy"]
         if args.chrome:
             command += ["--chrome",args.chrome]
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -247,11 +349,13 @@ def main():
             subprocess.run(command, cwd=folder, check=True)
         finally:
             server.shutdown()
+    if args.cover:
+        return
     rapid = any(s.get("pace")=="beat" and s["start"]<end and s["end"]>args.start for s in info["shots"])
     step = ("0.2" if rapid else "0.5") if end-args.start <= 25 else ("0.5" if rapid else "3")
     subprocess.run([sys.executable, str(ROOT/"scripts"/"review.py"), str(output), str(review),
                     "--step", step, "--decode"], check=True)
-    audit_video(output,review,info,args.start,end,args.fps)
+    audit_video(output,review,info,args.start,end,args.fps,source if copy else None)
 
 
 if __name__ == "__main__":

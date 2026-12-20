@@ -3,6 +3,7 @@ import re
 import hashlib
 from collections import Counter
 from rhythm import schedule
+import coast
 
 # Action -> sets with compatible perspective and floor, available framing.
 SETS = {
@@ -133,10 +134,20 @@ CLOSE = {"candle","gift","reach","clock","drop","detail","letter","disc","heart"
 HERO = {"sky","aurora","hug","project","clock","carousel","candle","journey","heart"}
 
 
-def plan(song, cues, title, mode="auto", bpm=None, offset=0):
+def locked_cuts(song):
+    counts = Counter()
+    for shot in song["shots"]:
+        ci, t = shot["cue"], shot["start"]
+        index = min(int(t/song["energyStep"]), len(song["energy"])-1)
+        yield t, ci, counts[ci], shot.get("occurrence", 0), song["energy"][index], shot.get("pace") == "beat"
+        counts[ci] += 1
+
+
+def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic", locked=False):
     end = song["duration"]
     seed = int(hashlib.sha256((title+str(song["energy"][:100])).encode()).hexdigest()[:8], 16)
-    cuts = schedule(song, cues, mode, bpm, offset)
+    summer = style == "coast"
+    cuts = list(locked_cuts(song)) if locked else schedule(song, cues, mode, bpm, offset)
     shots, used, history, ranks = [], Counter(), {}, []
     action_count = Counter()
     for i, (t, ci, j, occurrence, power, fast) in enumerate(cuts):
@@ -144,10 +155,13 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0):
         line = cues[ci]["text"] if ci is not None else ""
         # Resolve phrases before generic characters. Schedule concrete images in sung order.
         matches = []
-        for pattern, actions in THEMES:
+        for pattern, actions in (coast.THEMES if summer else THEMES):
             for match in re.finditer(pattern, line, re.I):
                 if not any(match.start()<b and match.end()>a for a,b,_ in matches):
                     matches.append((match.start(), match.end(), actions.split()))
+        if summer and not matches and "她" in line:
+            pos = line.index("她")
+            matches.append((pos, pos+1, ["blush", "outside", "wave"]))
         matches.sort()
         hits = [actions for _,_,actions in matches]
         if hits:
@@ -163,6 +177,10 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0):
             role = "girl" if re.search("她|女孩|女生", line) else "boy"
             hits = [[a.replace("solo.", role+".") for a in group] for group in hits]
             choices = hits[anchor]
+        elif summer:
+            seq = coast.INTERLUDES[min(2, int(t/end*3))]
+            pos = 0 if i == 0 else (seed+i) % len(seq)
+            choices = [seq[(pos+k) % len(seq)] for k in range(3)] if i else [seq[0]]
         elif ci is None:
             # A visual thread across an instrumental break instead of random dialogue.
             themes = [["sky","letter","journey","train","ticket","project","album","clock"],
@@ -180,7 +198,7 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0):
         recent = [s["action"] for s in shots[-5:]]
         if hits and not current and all(choice in recent for choice in choices):
             choices = choices + [act for group in hits for act in group if act not in choices]
-            if all(choice in recent for choice in choices):
+            if not summer and all(choice in recent for choice in choices):
                 choices += {"sky":["clock","project"], "aurora":["chime","candle"], "leaf":["journey","album"],
                             "rain":["alone","part"],"drop":["rain","frost"]}.get(choices[0], [])
         line_key = re.sub(r"\W", "", line).lower()
@@ -189,9 +207,17 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0):
             return (action in recent[-1:], action in prior, bool(hits and (current or (fast and not j)) and action != choices[0]), action in recent,
                     action_count[action], choices.index(action) if hits or ci is None else (choices.index(action)*17+seed+i*7)%len(choices))
         action = min(choices, key=score)
+        if summer and action in recent[-1:]:
+            # A single visual hit can span several cuts. Flag a new insert for direction.
+            action = next(a for a in coast.INTERLUDES[min(2, int(t/end*3))] if a not in recent)
+            hits = []
         prior.add(action)
-        sets = SETS[action].split()
-        sizes = SIZES[:3] if action in WIDE else SIZES[2:] if action in CLOSE else SIZES[1:4]
+        if summer:
+            size, *plates = coast.SCENES[action]
+            sets, sizes = [f"summer{k}" for k in plates], [size]
+        else:
+            sets = SETS[action].split()
+            sizes = SIZES[:3] if action in WIDE else SIZES[2:] if action in CLOSE else SIZES[1:4]
         candidates = [(bg,size) for bg in sets for size in sizes]
         def cost(pair):
             bg, size = pair
@@ -211,7 +237,15 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0):
                           variation=variation, broken=bool(re.search("碎|裂|分开|痛|伤害|伤人|埋怨|hurt|broken|break", line, re.I)), focus=[.5,.38,.62][variation%3], hero=False))
         if action=="phone" and re.search("未接|无人接听|無人接聽|不.{0,3}(拨|撥|打)|missed call",line,re.I):
             shots[-1]["missed"] = True
-        ranks.append((action in HERO or action.startswith("pair."), power, stop-t, i))
+        if locked:
+            old = song["shots"][i]
+            for field in ("start", "end", "transition", "hero", "move", "pace"):
+                if field in old:
+                    shots[-1][field] = old[field]
+        hero = action in coast.HERO if summer else action in HERO or action.startswith("pair.")
+        ranks.append((hero, power, stop-t, i))
+    if locked:
+        return shots
     for section in range(3):
         group = [r for r in ranks if int(shots[r[-1]]["start"]/end*3)==section]
         if group:

@@ -1,4 +1,6 @@
-# Pixel MV 2.2 运行手册
+# Pixel MV 2.3 运行手册
+
+新歌先选画风，再选节奏。本文以经典包为例。海风版、同曲保留切点换装、竖屏封面及音轨核验见[美术与发布手册](art-direction.md)。
 
 ## 从本地歌曲开始
 
@@ -37,7 +39,7 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 <a id="cast"></a>
 ## 双主角动作图鉴
 
-在技能目录运行 `python scripts/gallery.py cast.html`，输出文件需用新名字。浏览器直接打开生成的 HTML，原画和播放器都在里面。可选角色、搜动作、暂停逐帧、镜像、切换背景，也可另存透明单帧或三帧横排图。图鉴循环预览，MV 中走跑按时长循环，其他动作在一镜内依次播放并停在最后一帧。
+下表为经典动作。在技能目录运行 `python scripts/gallery.py cast.html`，海风夏装改用 `python scripts/gallery.py coast.html --style coast`，输出文件需用新名字。浏览器直接打开生成的 HTML，原画和播放器都在里面。可选角色、搜动作、暂停逐帧、镜像、切换背景，也可另存透明单帧或三帧横排图。图鉴循环预览，MV 中走跑按时长循环，其他动作在一镜内依次播放并停在最后一帧。
 
 点「复制分镜参数」，把例如 `{"action":"pair.selfie","flip":false}` 里的字段合入新工程 `web/timeline.json` 的目标镜头，保留原来的起止时间、背景、景别等字段。保存后用 `--resume` 预览。2.1 及更早工程没有这些资源，不能只粘贴参数。
 
@@ -50,6 +52,8 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 
 <a id="actions"></a>
 ## 内置动作与扩展
+
+下文动作名和素材接口以经典包为准，海风包用[独立的场景与动作](art-direction.md#coast)。
 
 web/timeline.json 是可编辑主文件。根节点含 title、titleDuration、duration、beats、energy、art、cues、shots。每镜 start、end 使用全曲绝对秒数，首尾连续，cue 为从零开始的歌词索引或 null。歌词由全局层绘制，镜头绑定只影响分镜记录。needsDirection 为 true 表示暂按能量选动作，需要结合歌词重新设计，改好后设成 false。review.md 会重建，手工笔记请另存。
 

@@ -10,12 +10,14 @@ function stage(w,h){
 }
 // Key only light matte regions. Enclosed small white areas (eyes, shoes,
 // shirt highlights) stay opaque. This is done once at load, not during playback.
-function key(ctx,w,h,sheet){
+function key(ctx,w,h,{sheet,matte}){
+  const coast=matte==='coast';
+  const threshold=coast?239:218;
   const frame=ctx.getImageData(0,0,w,h), rgba=frame.data, n=w*h;
   const flags=new Uint8Array(n), queue=new Int32Array(n);
   for(let i=0;i<n;i++){
     const k=i*4;
-    if(Math.min(rgba[k],rgba[k+1],rgba[k+2])>218)flags[i]=1;
+    if(Math.min(rgba[k],rgba[k+1],rgba[k+2])>threshold)flags[i]=1;
   }
   let len=0;
   function push(at){if(flags[at]===1){flags[at]=2;queue[len++]=at;}}
@@ -27,7 +29,9 @@ function key(ctx,w,h,sheet){
     }
     // White gaps trapped between two actors and below the umbrella canopy.
     const mid=queue[len>>1], x=(mid%w)*3/w%1, y=mid/w/h;
-    const gap=(sheet<2 && len>950) ||
+    const gap=coast ?
+      (sheet<2 && len>650) || (sheet===1 && y>.69 && y<.85 && x>.32 && x<.70 && len>100) :
+      (sheet<2 && len>950) ||
       (sheet===2 && y>.7 && y<.82 && x>.44 && x<.60 && len>110);
     if(!gap && len<5800 && i>w && i<n-w)continue;
     for(let j=0;j<len;j++)rgba[queue[j]*4+3]=0;
@@ -48,7 +52,7 @@ function separate(img,rows){
   const w=img.naturalWidth,h=img.naturalHeight;
   const board=stage(w,h),g=board.getContext('2d',{willReadFrequently:true});
   g.drawImage(img,0,0);
-  const px=key(g,w,h,rows[0].sheet);
+  const px=key(g,w,h,rows[0]);
   function boundaries(length,a,b,alongX){
     const count=new Int32Array(length);
     for(let j=a;j<b;j++)for(let i=0;i<length;i++){

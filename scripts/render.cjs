@@ -8,12 +8,14 @@ const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 const { parseArgs } = require('node:util');
 
-const { values: args } = parseArgs({ options: Object.fromEntries(
-  ['page', 'out', 'audio', 'from', 'to', 'fps', 'width', 'height', 'chrome'].map(key => [key, {type: 'string'}])
-)});
+const keys = ['page', 'out', 'audio', 'from', 'to', 'fps', 'width', 'height', 'chrome', 'audio-mode'];
+const { values: args } = parseArgs({ options: {
+  cover: {type:'boolean'},
+  ...Object.fromEntries(keys.map(key => [key, {type:'string'}]))
+}});
 async function main() {
-  if (!args.page || !args.out || !/\.mp4$/i.test(args.out)) {
-    throw Error('Use --page index.html --out video.mp4 [--audio local-file] [--from 0 --to 10]');
+  if (!args.page || !args.out || !(args.cover ? /\.png$/i : /\.mp4$/i).test(args.out)) {
+    throw Error('Use --page index.html --out video.mp4 [--audio local-file] [--from 0 --to 10] or --page index.html --cover --out cover.png');
   }
   const output = path.resolve(args.out);
   if (fs.existsSync(output)) throw Error('Choose a new output name: ' + output);
@@ -46,6 +48,16 @@ async function main() {
       await document.fonts.ready;
       return window.mv.duration;
     });
+    if (args.cover) {
+      const png = await page.evaluate(async () => {
+        if (!window.mv.cover) throw Error('Cover requires a Pixel MV 2.3 project');
+        return (await window.mv.cover()).toDataURL('image/png').split(',')[1];
+      });
+      fs.mkdirSync(path.dirname(output), {recursive:true});
+      fs.writeFileSync(output, Buffer.from(png, 'base64'), {flag:'wx'});
+      console.log(output, '1080x1440');
+      return;
+    }
     const start = Number(args.from ?? 0);
     const end = Number(args.to ?? duration);
     if (!Number.isFinite(duration) || !(0 <= start && start < end && end <= duration)) {
@@ -57,8 +69,13 @@ async function main() {
     if (args.audio) {
       const source = path.resolve(args.audio);
       if (!fs.statSync(source).isFile()) throw Error('Expected a local audio source');
-      options.push('-ss',String(start),'-t',String(end - start),'-i',source,'-map','0:v:0','-map','1:a:0',
-                   '-c:a','aac','-b:a','256k');
+      if (args['audio-mode'] === 'copy') {
+        if (start !== 0 || end !== duration) throw Error('Audio copy requires the complete timeline');
+        options.push('-i',source,'-map','0:v:0','-map','1:a:0','-c:a','copy');
+      } else {
+        options.push('-ss',String(start),'-t',String(end - start),'-i',source,'-map','0:v:0','-map','1:a:0',
+                     '-c:a','aac','-b:a','256k');
+      }
     } else options.push('-an');
     options.push('-vf','scale=' + width + ':' + height + ':flags=neighbor,setsar=1',
                  '-c:v','libx264','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart',tmp);

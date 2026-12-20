@@ -10,10 +10,12 @@
   let film, render;
   function title(g, text, t, duration, aboveCast) {
     const u = t/duration;
+    const coast = film.style === 'coast';
     g.save();
     const quick=film.shots[0].pace==='beat';
-    g.translate(480, aboveCast ? 71 : quick ? 114 : 226 - ease((u-.78)*5)*115);
-    if(aboveCast)g.scale(.46,.46);
+    g.translate(480, coast ? 89 : aboveCast ? 71 : quick ? 114 : 226 - ease((u-.78)*5)*115);
+    if(coast)g.scale(.66,.66);
+    else if(aboveCast)g.scale(.46,.46);
     else if(quick)g.scale(.77,.77);
     g.globalAlpha = clamp((1-u)*6);
     g.rotate(-.065);
@@ -24,11 +26,12 @@
     const f = layer.getContext('2d');
     f.font = '900 '+round(size/3)+'px "Microsoft YaHei","Noto Sans CJK SC",sans-serif';
     f.textAlign = 'center'; f.textBaseline = 'middle'; f.lineJoin = 'round';
-    for (const [dy,width,color] of [[5,7,'#321c46'],[3,5,'#9d304a'],[0,4,'#481c48'],[0,2,'#fff2b4']]) {
+    for (const [dy,width,color] of coast ? [[4,6,'#394352'],[0,5,'#425e61'],[0,2,'#fff9eb']] : [[5,7,'#321c46'],[3,5,'#9d304a'],[0,4,'#481c48'],[0,2,'#fff2b4']]) {
       f.lineWidth = width; f.strokeStyle = color; f.strokeText(text,160,49+dy,291);
     }
     const grad = f.createLinearGradient(0,49-size/6,0,49+size/6);
-    grad.addColorStop(0,'#ffffcb'); grad.addColorStop(.4,'#ffcd53'); grad.addColorStop(1,'#fd5940');
+    if(coast){grad.addColorStop(0,'#fffef2');grad.addColorStop(1,'#fce4bc');}
+    else {grad.addColorStop(0,'#ffffcb'); grad.addColorStop(.4,'#ffcd53'); grad.addColorStop(1,'#fd5940');}
     f.fillStyle = grad; f.fillText(text,160,49,291);
     for(let i=0;i<32;i++) {
       const p = ease((u-.11*random(i))*4.2);
@@ -81,6 +84,12 @@
     }
     function border(x,y,w,h,c) {
       box(x-6,y-6,w+12,h+12,'#351934');box(x-3,y-3,w+6,h+6,'#fff5c5');box(x,y,w,h,c);
+    }
+    if (film.style === 'coast') {
+      const action=window.customActions[a];
+      window.drawCoast(g,s,u,t,images,action && (tools =>
+        action({g,s,u,t,elapsed,sprite,star,heart,glow,box,beat,energy,images,...tools})));
+      return;
     }
     const q = s.move==='pull'?1-u:u;
     const camera = s.move==='left'?1-u:s.move==='right'?u:.5;
@@ -367,16 +376,61 @@
       g.clip();g.drawImage(next,0,0);
     };
   }
+  // Portrait art is composed from the original plate and a complete pose.
+  async function cover() {
+    const portrait = document.createElement('canvas');
+    portrait.width=1080; portrait.height=1440;
+    const g=portrait.getContext('2d'), coast=film.style==='coast';
+    const {action,bg,frame,artist}=film.cover;
+    await PixelCast.load([action]);
+    const clip=PixelCast.clips.get(action), pose=clip?.frames[frame];
+    if(!pose) throw Error('Check cover action and frame in timeline.json');
+    const plate=coast ? Number(/^summer(\d+)$/.exec(bg)?.[1]) : 0;
+    const im=images[coast?'board'+(plate>>2):bg];
+    if(!im || !(plate>=0 && plate<16)) throw Error('Check cover background in timeline.json');
+    const w=im.width/(coast?2:1), h=im.height/(coast?2:1);
+    const sh=Math.min(h-20,(w-20)*4/3), sw=sh*.75;
+    g.imageSmoothingEnabled=false;
+    g.drawImage(im,plate%2*w+(w-sw)/2,Math.floor(plate%4/2)*h+(h-sh)/2,sw,sh,0,0,1080,1440);
+    const shade=g.createLinearGradient(0,0,0,1440);
+    shade.addColorStop(0,coast?'#234b6055':'#34184388');
+    shade.addColorStop(.45,'#fceab600');
+    shade.addColorStop(1,'#24233466');
+    g.fillStyle=shade;g.fillRect(0,0,1080,1440);
+    const ratio=Math.min(798/pose.h,992/pose.w);
+    const base=1262;
+    g.fillStyle='#20243955';g.beginPath();g.ellipse(540,base,pose.w*ratio*.48,31,0,0,PI*2);g.fill();
+    PixelCast.draw(g,action,0,540+(pose.anchor-pose.w/2)*ratio,base,clip.height*ratio,{frame,still:true});
+    g.save();
+    const zoom=coast?1.61:1.06;
+    g.translate(540,235);g.scale(zoom,zoom);
+    g.translate(-480,coast?-89:film.shots[0].pace==='beat'?-114:-226);
+    title(g,film.title,.55,1,false);g.restore();
+    if(artist){
+      g.font='bold 48px "Microsoft YaHei",sans-serif';g.textAlign='center';g.textBaseline='middle';
+      const length=Math.min(900,g.measureText(artist).width+92);
+      g.fillStyle=coast?'#314c58':'#432540';g.fillRect(540-length/2,364,length,78);
+      g.fillStyle='#fff9e6';g.fillText(artist,540,404,length-42);
+    }
+    return portrait;
+  }
+
   async function start() {
     film=await (await fetch('timeline.json')).json();
-    await PixelCast.load(film.shots.map(s=>s.action));
+    await PixelCast.load(film.style==='coast' ? undefined : film.shots.map(s=>s.action));
     await Promise.all(Object.entries(film.art).map(async ([id,path])=>{
       const img=images[id]=new Image();img.src=path;
       try{await img.decode();}catch{throw Error('Missing image '+path);}
     }));
     const shots=film.shots.map(s=>({...s,draw:(g,u,e,t)=>draw(g,s,u,e,t),
       enter:transition(s.transition),blend:Math.min(.34,(s.end-s.start)*.3)}));
-    render=PixelMV.create(canvas,{duration:film.duration,shots,cues:film.cues});
+    const paint=PixelMV.create(canvas,{duration:film.duration,shots,cues:film.cues,
+      caption:(...args)=>PixelMV.karaoke(...args,film.caption)});
+    render=t=>{
+      paint(t);
+      if(film.style==='coast' && film.title && t<film.titleDuration)
+        title(canvas.getContext('2d'),film.title,t,film.titleDuration,true);
+    };
     window.mv.duration=film.duration;
     if(!new URLSearchParams(location.search).has('export')){
       const audio=document.querySelector('audio');audio.src='/track';
@@ -384,5 +438,5 @@
       tick();
     }
   }
-  window.mv={ready:start().catch(e=>{document.querySelector('#status').textContent=e;throw e;}),render:t=>render(t)};
+  window.mv={cover,ready:start().catch(e=>{document.querySelector('#status').textContent=e;throw e;}),render:t=>render(t)};
 })();

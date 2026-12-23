@@ -14,7 +14,9 @@ def build(output, style="classic"):
         raw = (motion/f"{i}.png").read_bytes()
         sheets[i] = "data:image/png;base64,"+base64.b64encode(raw).decode("ascii")
     script = (src/"actors.js").read_text(encoding="utf-8")
-    if style == "y2k":
+    if style == "winter":
+        script += "\n" + (src/"winter-cast.js").read_text(encoding="utf-8")
+    elif style == "y2k":
         script += "\n" + (src/"y2k.js").read_text(encoding="utf-8")
     data = json.dumps(dict(catalog=catalog,sheets=sheets),ensure_ascii=False)
     with output.open("x",encoding="utf-8") as f:
@@ -24,6 +26,6 @@ def build(output, style="classic"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--style", choices=["classic", "coast", "y2k", "album"], default="classic")
+    parser.add_argument("--style", choices=["classic", "coast", "y2k", "album", "winter"], default="classic")
     args = parser.parse_args()
     build(args.output, args.style)

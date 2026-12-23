@@ -132,5 +132,14 @@ function draw(g,id,phase,x,ground,height,options={}){
   g.restore();
   return i;
 }
-root.PixelCast={load,draw,at,clips,catalog};
+// A local frame at a pose landmark. Offsets and prop size use 100 units per actor height.
+function attach(g,x,ground,height,anchor,paint,{flip=false,angle=0}={}){
+  g.save();
+  g.translate(Math.round(x),Math.round(ground));
+  g.rotate(angle);
+  g.scale((flip?-1:1)*height/100,height/100);
+  g.translate(anchor[0],anchor[1]);
+  try { paint(g); } finally { g.restore(); }
+}
+root.PixelCast={load,draw,at,clips,catalog,attach};
 })(window);

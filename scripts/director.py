@@ -6,6 +6,7 @@ from rhythm import schedule
 import coast
 import y2k
 import album
+import winter
 
 # Action -> sets with compatible perspective and floor, available framing.
 SETS = {
@@ -167,7 +168,7 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
     seed = int(hashlib.sha256((title+str(song["energy"][:100])).encode()).hexdigest()[:8], 16)
     summer = style == "coast"
     urban = style == "y2k"
-    pack = {"y2k": y2k, "album": album}.get(style)
+    pack = {"y2k": y2k, "album": album, "winter": winter}.get(style)
     rules = pack.THEMES if pack else coast.THEMES if summer else THEMES
     cuts = list(locked_cuts(song)) if locked else schedule(song, cues, mode, bpm, offset)
     shots, used, history, ranks = [], Counter(), {}, []
@@ -192,7 +193,7 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             times = cue.get("times") or cue.get("estimatedWordTimes")
             onsets = [times[pos][0] if times and pos < len(times) else cue["start"] for pos,_,_ in matches]
             current = [k for k, onset in enumerate(onsets) if t <= onset < stop]
-            if pack and fast:
+            if pack and pack is not winter and fast:
                 # Save a late hook for the closer edge instead of showing it a full cut early.
                 current = [k for k in current if onsets[k]-t <= stop-onsets[k] or stop-onsets[k] > .17]
             if fast:
@@ -211,7 +212,7 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             choices = hits[anchor]
             if style == "album" and choices[0] in ("future", "grey") and action_count[choices[0]]:
                 choices = sorted(choices, key=lambda a: action_count[a])
-            if pack and fast and not current and onsets[0]-t > .17:
+            if pack and pack is not winter and fast and not current and onsets[0]-t > .17:
                 # A late word may justify an insert, but keep earlier vocals bound.
                 if not locked and cue["start"] >= stop-.17:
                     ci, line = None, ""
@@ -247,7 +248,14 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
         def score(action):
             return (action in recent[-1:], action in prior, bool(hits and (current or (fast and not j)) and action != choices[0]), action in recent,
                     action_count[action], choices.index(action) if hits or ci is None else (choices.index(action)*17+seed+i*7)%len(choices))
-        if pack:
+        if pack is winter:
+            action = None
+            if hits:
+                action, anchor = winter.choose(hits, onsets, cuts, i, recent, action_count)
+            if not action:
+                hits = []
+                action = min(pack.INTERLUDES, key=lambda a: (a in recent, action_count[a], pack.INTERLUDES.index(a)))
+        elif pack:
             # A hook gets the nearest edge, and hand-offs get a visible response.
             if style == "album" and not hits and recent[-1:] == ["cinema"] and "seats" not in recent:
                 action = "seats"
@@ -271,9 +279,10 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
                 action = "disc"
             elif i == 1 and shots[0]["action"] == "disc" and t < .75:
                 action = "groove"
-        if style == "album" and not i and title and (ci is None or not hits or
-                (stop >= 1 and len(cuts) > 1 and cuts[1][1] == ci)):
-            action, hits = "title", []
+        if not i and title and pack in (album, winter):
+            room = len(cuts) > 1 and cuts[1][1] == ci
+            if not hits or (room and (stop >= 1 or (pack is winter and onsets[0] >= stop))):
+                action, hits = "title", []
         prior.add(action)
         if pack:
             sets, sizes = [style+"/"+action], [pack.SIZES[action]]
@@ -306,6 +315,8 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             if not locked:
                 prev = recent[-1] if recent else None
                 shots[-1]["transition"] = "cut"
+                if style == "winter" and i and stop-t >= .55:
+                    shots[-1]["transition"] = winter.TRANSITIONS.get(action, "cut")
                 if style == "album" and stop-t >= .55:
                     if prev in ("snap", "selfie", "focus"):
                         shots[-1]["transition"] = "shutter"

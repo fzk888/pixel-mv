@@ -1,6 +1,6 @@
-# Pixel MV 2.4 运行手册
+# Pixel MV 2.5 运行手册
 
-新歌先选画风，再选节奏。本文以经典包为例。海风版、同曲保留切点换装、竖屏封面及音轨核验见[美术与发布手册](art-direction.md)。
+新歌先选画风，再选节奏。[冬日晴空](winter.md)介绍雪景、冬装图鉴、道具跟随和手机封面。本文以经典包为例。海风版、同曲保留切点换装、竖屏封面及音轨核验见[美术与发布手册](art-direction.md)。
 
 ## 从本地歌曲开始
 
@@ -81,7 +81,7 @@ web/timeline.json 是可编辑主文件。根节点含 title、titleDuration、d
 | drop / heart / clock / letter / disc / chime / carousel | 水滴波纹、心碎或复合、怀表、信封、唱片、风铃、旋转木马 |
 | phone / battery / pin / erase / counter | 来电振动、电量耗尽、地图落针、删除照片、数字翻牌（keyword 填要显示的数字） |
 
-在 [导演脚本](../scripts/director.py) 的 SETS 中查看透视相容的背景，bg 填 art 中的键。size 可取远景、全景、中景、近景、特写。focus 为归一化横向位置，通常取 0.35 到 0.65。move 可取 push、pull、left、right。transition 可取 cut、door、iris、whip、paper、tiles、shutter、page，首镜用 cut。variation 为同动作变体序号，hero 为候选高光，broken 控制心是否裂开。可选 foreground 为透明前景键，petals 开启飘叶。
+在 [导演脚本](../scripts/director.py) 的 SETS 中查看透视相容的背景，bg 填 art 中的键。size 可取远景、全景、中景、近景、特写。focus 为归一化横向位置，通常取 0.35 到 0.65。move 可取 push、pull、left、right。transition 可取 cut、door、iris、whip、paper、tiles、shutter、page、cloud、spark、petal、lantern，首镜用 cut。variation 为同动作变体序号，hero 为候选高光，broken 控制心是否裂开。可选 foreground 为透明前景键，petals 开启飘叶。
 
 需要新道具时，把本地透明 WebP 或 PNG 放到 web/art 并登记到 art，如 "ticketStub": "art/ticket-stub.webp"。保持像素网格、光向和角色比例，复制独立肢体动作帧，避免把整幅图缩放成动作。只在用户允许的范围内制作新美术。内置美术为《枫》工程中制作的 AI 辅助像素图和透明精灵，动画、粒子、运镜、互动、转场和文字由代码处理。新歌按需更换整套美术。
 
@@ -119,7 +119,7 @@ customActions.post = ({g, u, sprite, glow, box}) => {
 
 ## 2.4 成片复核
 
-- 四种画风都能用 [分频动画和可选视觉回环](y2k.md)。新建工程会按当前音源生成 web/spectrum.json。旧工程 --resume 保留原版渲染器，想用新版功能可在空目录 --restyle-from，手工镜头和扩展需单独迁移。
+- 五种画风都能用 [分频动画和可选视觉回环](y2k.md)。新建工程会按当前音源生成 web/spectrum.json。旧工程 --resume 保留原版渲染器，想用新版功能可在空目录 --restyle-from，手工镜头和扩展需单独迁移。
 - 除按时间抽样的 sheet 外，storyboard-*.jpg 按实际输出帧为每个可见镜头选一张中间帧，每页最多 24 镜。storyboard.json 记录镜号、片内帧号和全曲时间。用它做封面参考，检查遮挡时仍要连看首中尾。
 - audit.json 的 audio.mode 为 copy 时核对整段解码哈希。转码截取片段时从源文件开头解码，再按时间裁切和重置时间戳。长录音靠后的片段会多花一些解码时间。转码时 audio.checks 把原声和成片顺序解码到 16 kHz 单声道，在头、中、尾各取最长两秒估算相对偏移，样片按 --from 对齐。正数表示成片声音偏晚。偏移超过 20 毫秒或相关值低于 0.9 列为 review，搜索范围最大正负 250 毫秒。过短或静音窗口不能判断，重复节奏可能有多个匹配峰。回听疑点并复核人声和字幕，抽样结果不能证明全轨逐样本相同。
 - 启用视觉回环并导出全片时，loopPictureDelta 为首尾帧去字幕区域的平均灰度差，范围 0 到 255。超过 6 会提示复看。无论值多小，都检查动作方向和字幕是否突然跳变。

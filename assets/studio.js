@@ -7,7 +7,7 @@
   const frames = {part:3,detail:3,frost:3,save:3,music:3,gift:3,camera:3,chess:3,ticket:3,
     leaf:3,snow:3,rain:3,argue:3,candle:4,boy:4,girl:4,alone:1,reach:1};
   const scale = {'远景':.52,'全景':.7,'中景':.92,'近景':1.12,'特写':1.33};
-  let film, render, spectrum;
+  let film, render, spectrum, scenePack;
   function bandsAt(t) {
     const {center, step, levels}=spectrum;
     const at=clamp((t-center)/step/Math.max(1,levels.length-1))*(levels.length-1);
@@ -92,8 +92,8 @@
     function border(x,y,w,h,c) {
       box(x-6,y-6,w+12,h+12,'#351934');box(x-3,y-3,w+6,h+6,'#fff5c5');box(x,y,w,h,c);
     }
-    if (film.style === 'y2k' || film.style === 'album') {
-      const fn=window.customActions[a] || (film.style==='album' ? Album.draw : Y2K.draw);
+    if (scenePack) {
+      const fn=window.customActions[a] || scenePack.draw;
       fn({film,g,s,u,t,elapsed,beat,energy,bands,images,sprite,box,star,heart,glow});
       if(film.title && t<film.titleDuration && !['disc','groove','title'].includes(film.shots[0].action)){
         title(g,film.title,t,film.titleDuration,true);
@@ -378,6 +378,9 @@
     if(type==='cut')return undefined;
     return (g,old,next,p)=>{
       const r=ease(p);
+      if(type==='cloud'){
+        g.drawImage(old,0,0);g.globalAlpha=r;g.drawImage(next,0,0);return;
+      }
       if(type==='shutter') {
         g.drawImage(p<.35?old:next,0,0);
         g.fillStyle='rgba(255,253,227,'+sin(PI*p)+')';
@@ -388,6 +391,9 @@
       }
       g.drawImage(old,0,0);g.beginPath();
       if(type==='iris')g.arc(480,270,560*r,0,2*PI);
+      else if(type==='spark')g.arc(480,282,650*p,0,2*PI);
+      else if(type==='lantern')for(let j=0;j<30;j++)g.rect(j*32,H-(p*805-178*random(j)),32,850);
+      else if(type==='petal')for(let y=0;y<H;y+=6)g.rect(0,y,Math.max(0,(p*1.45-.22+sin(y*.028)*.06+y/4200)*W),6);
       else if(type==='door')g.rect(480-480*r,0,960*r,H);
       else if(type==='page')for(let y=0;y<H;y+=6)g.rect(0,y,Math.max(0,1160*r-y*.31),6);
       else if(type==='paper')for(let i=0;i<H;i+=10)g.rect(0,i,Math.max(0,1050*r-random(i)*89),10);
@@ -399,8 +405,7 @@
   }
   // Portrait art is composed from the original plate and a complete pose.
   async function cover() {
-    if(film.style==='album')return Album.cover(film);
-    if(film.style==='y2k')return Y2K.cover(film);
+    if(scenePack)return scenePack.cover(film);
     const portrait = document.createElement('canvas');
     portrait.width=1080; portrait.height=1440;
     const g=portrait.getContext('2d'), coast=film.style==='coast';
@@ -441,7 +446,9 @@
   async function start() {
     film=await (await fetch('timeline.json')).json();
     spectrum=await (await fetch('spectrum.json')).json();
-    await PixelCast.load(film.castPack==='coast' || film.style==='album' ? undefined : film.shots.map(s=>s.action));
+    scenePack={winter:window.Winter,album:window.Album,y2k:window.Y2K}[film.style];
+    if(film.style==='winter')await WinterCast.init(film.winter);
+    else await PixelCast.load(film.castPack==='coast' || film.style==='album' ? undefined : film.shots.map(s=>s.action));
     if (film.style==='y2k')Y2K.tint(film.wardrobe);
     await Promise.all(Object.entries(film.art).map(async ([id,path])=>{
       const img=images[id]=new Image();img.src=path;

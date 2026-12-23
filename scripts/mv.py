@@ -1,4 +1,4 @@
-"""Pixel MV 2.4: build an editable project, preview, export and inspect it."""
+"""Pixel MV 2.5: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -14,6 +14,7 @@ import webbrowser
 
 from director import plan
 import y2k
+import winter
 from verification import compare_audio, storyboard
 from rhythm import check_rhythm
 from song import align, analyse, decode, lyrics, recognize, transcript
@@ -70,15 +71,24 @@ def make_project(folder, source, info, style, raw=None):
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
     shutil.copytree(pack/"motion", web/"motion")
-    info.update(version="2.4", style=style, castPack=cast)
+    info.update(version="2.5", style=style, castPack=cast)
     spectrum = info.pop("spectrum", None)
     if spectrum is None:
         spectrum = analyse(decode(source))["spectrum"]
     (web/"spectrum.json").write_text(json.dumps(spectrum, separators=(",", ":")), encoding="utf-8")
     info["cover"] = dict(frame=2, artist=info.get("cover", {}).get("artist", ""))
-    if style == "y2k":
-        shutil.copy2(assets/"y2k.js", web/"y2k.js")
-        html = html.replace('<script src="custom.js">', '<script src="y2k.js"></script><script src="custom.js">')
+    if style in ("winter", "y2k", "album"):
+        for script in (["winter-cast", "winter"] if style == "winter" else [style]):
+            shutil.copy2(assets/(script+".js"), web/(script+".js"))
+            html = html.replace('<script src="custom.js">', f'<script src="{script}.js"></script><script src="custom.js">')
+    if style != "winter":
+        info.pop("winter", None)
+    if style == "winter":
+        info["art"] = {}
+        info["caption"] = dict(base="#fffdfa", progress="#ff694f", outline="#10233a")
+        info["winter"] = dict(winter.props(info["cues"]), hat=True)
+        info["cover"].update(action="pair.blush", scene="station")
+    elif style == "y2k":
         info["art"] = {}
         info["caption"] = dict(base="#fffce9", outline="#271438", progress="#ff609a")
         info["cover"].update(action="pair.hands", bg="y2k/skyline", framing="close", earbuds=True)
@@ -88,8 +98,6 @@ def make_project(folder, source, info, style, raw=None):
                 and shots[-1]["cue"] is None and shots[-1]["end"]-shots[-1]["start"] <= 1.25):
             shots[-1].update(action="rewind", bg="y2k/rewind", size=y2k.SIZES["rewind"], keyword="")
     elif style == "album":
-        shutil.copy2(assets/"album.js", web/"album.js")
-        html = html.replace('<script src="custom.js">', '<script src="album.js"></script><script src="custom.js">')
         info["art"] = {}
         info["caption"] = dict(base="#fff9ee", outline="#261d29", progress="#ff6558")
         info["cover"].update(action="pair.blush", future=any(
@@ -192,8 +200,8 @@ def inspect(info, folder, fps=30):
     for i,s in enumerate(shots):
         if s.get("needsDirection"):
             issues.append(f'{s["start"]:.2f}s 未命中具体意象，按歌词重排动作')
-        # Album scenes own their framing. A different generic focus is still the same composition.
-        key = (s["action"],) if style == "album" else (s["action"],s["bg"],s["size"],s["focus"])
+        # Album and winter scenes own their framing. A different generic focus is still the same composition.
+        key = (s["action"],) if style in ("album", "winter") else (s["action"],s["bg"],s["size"],s["focus"])
         if key in used:
             issues.append(f'{s["start"]:.2f}s 与 {used[key]:.2f}s 构图相似，重画或换机位')
         used[key] = s["start"]
@@ -295,7 +303,7 @@ def main():
     group.add_argument("--lyrics", type=Path, help="LRC or timed JSON array")
     group.add_argument("--asr-json", type=Path, help="Reuse a local segments/words transcript")
     group.add_argument("--instrumental", action="store_true")
-    p.add_argument("--style", choices=["classic","coast","y2k","album"], help="Art and wardrobe for a new project")
+    p.add_argument("--style", choices=["classic","coast","y2k","album","winter"], help="Art and wardrobe for a new project")
     p.add_argument("--loop", action="store_true", help="Match the final picture to the opening without touching audio")
     action = p.add_mutually_exclusive_group()
     action.add_argument("--restyle-from", type=Path, help="Rebuild visuals in a new folder, keeping cues and cuts")
@@ -326,7 +334,7 @@ def main():
     if not args.plan_only and not args.preview and (output.exists() or (not args.cover and review.exists())):
         p.error("Use a new --out filename")
     if args.resume and args.loop:
-        p.error("Edit visualLoop in a 2.4 timeline when resuming.")
+        p.error("Edit visualLoop in the project timeline when resuming.")
     if args.resume and args.style:
         p.error("Use --restyle-from with a new --project to change style")
     if args.restyle_from:

@@ -73,7 +73,9 @@ async function main() {
         if (start !== 0 || end !== duration) throw Error('Audio copy requires the complete timeline');
         options.push('-i',source,'-map','0:v:0','-map','1:a:0','-c:a','copy');
       } else {
-        options.push('-ss',String(start),'-t',String(end - start),'-i',source,'-map','0:v:0','-map','1:a:0',
+        // Decode from the same origin as the waveform audit. Input seeking can skip part of an AAC packet.
+        options.push('-i',source,'-map','0:v:0','-map','1:a:0',
+                     '-af','asetpts=N/SR/TB,atrim=start='+start+':end='+end+',asetpts=N/SR/TB',
                      '-c:a','aac','-b:a','256k');
       }
     } else options.push('-an');

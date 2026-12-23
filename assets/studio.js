@@ -7,7 +7,13 @@
   const frames = {part:3,detail:3,frost:3,save:3,music:3,gift:3,camera:3,chess:3,ticket:3,
     leaf:3,snow:3,rain:3,argue:3,candle:4,boy:4,girl:4,alone:1,reach:1};
   const scale = {'远景':.52,'全景':.7,'中景':.92,'近景':1.12,'特写':1.33};
-  let film, render;
+  let film, render, spectrum;
+  function bandsAt(t) {
+    const {center, step, levels}=spectrum;
+    const at=clamp((t-center)/step/Math.max(1,levels.length-1))*(levels.length-1);
+    const i=Math.floor(at), next=levels[i+1] || levels[i];
+    return levels[i].map((level,j)=>(level+(next[j]-level)*(at-i))*.01);
+  }
   function title(g, text, t, duration, aboveCast) {
     const u = t/duration;
     const coast = film.style === 'coast';
@@ -42,6 +48,7 @@
 
   function draw(g, s, progress, elapsed, t) {
     const u = clamp(progress), a = s.action, z = scale[s.size], v = s.variation;
+    const bands = bandsAt(t);
     const energy = film.energy[Math.floor(t/film.energyStep)] || 0;
     const pulse = 1 + .04*energy;
     const beats = s.pace==='beat' ? film.rhythm.grid : film.beats;
@@ -85,10 +92,18 @@
     function border(x,y,w,h,c) {
       box(x-6,y-6,w+12,h+12,'#351934');box(x-3,y-3,w+6,h+6,'#fff5c5');box(x,y,w,h,c);
     }
+    if (film.style === 'y2k' || film.style === 'album') {
+      const fn=window.customActions[a] || (film.style==='album' ? Album.draw : Y2K.draw);
+      fn({film,g,s,u,t,elapsed,beat,energy,bands,images,sprite,box,star,heart,glow});
+      if(film.title && t<film.titleDuration && !['disc','groove','title'].includes(film.shots[0].action)){
+        title(g,film.title,t,film.titleDuration,true);
+      }
+      return;
+    }
     if (film.style === 'coast') {
       const action=window.customActions[a];
       window.drawCoast(g,s,u,t,images,action && (tools =>
-        action({g,s,u,t,elapsed,sprite,star,heart,glow,box,beat,energy,images,...tools})));
+        action({g,s,u,t,elapsed,sprite,star,heart,glow,box,beat,energy,bands,images,...tools})));
       return;
     }
     const q = s.move==='pull'?1-u:u;
@@ -126,7 +141,7 @@
       star(px,26+(1080-px)*.22,13);
     }
     const base=452, w=402*z*(1+.06*q);
-    if(window.customActions[a]) window.customActions[a]({g,s,u,t,elapsed,sprite,actor,star,heart,glow,box,beat,energy,images});
+    if(window.customActions[a]) window.customActions[a]({g,s,u,t,elapsed,sprite,actor,star,heart,glow,box,beat,energy,bands,images});
     else if(PixelCast.clips.has(a)){
       const c=PixelCast.clips.get(a), moving=/\.(walk|run|rush)$/.test(a);
       const cycles=Math.max(1,round((s.end-s.start)/c.seconds));
@@ -363,12 +378,18 @@
     if(type==='cut')return undefined;
     return (g,old,next,p)=>{
       const r=ease(p);
+      if(type==='shutter') {
+        g.drawImage(p<.35?old:next,0,0);
+        g.fillStyle='rgba(255,253,227,'+sin(PI*p)+')';
+        g.fillRect(0,0,W,H);return;
+      }
       if(type==='whip') {
         const dx=round(W*r);g.drawImage(old,-dx,0);g.drawImage(next,W-dx,0);return;
       }
       g.drawImage(old,0,0);g.beginPath();
       if(type==='iris')g.arc(480,270,560*r,0,2*PI);
       else if(type==='door')g.rect(480-480*r,0,960*r,H);
+      else if(type==='page')for(let y=0;y<H;y+=6)g.rect(0,y,Math.max(0,1160*r-y*.31),6);
       else if(type==='paper')for(let i=0;i<H;i+=10)g.rect(0,i,Math.max(0,1050*r-random(i)*89),10);
       else if(type==='tiles')for(let i=0;i<16;i++)for(let j=0;j<9;j++){
         const k=30*clamp(2*r-(i+j)/23);g.rect(i*60+30-k,j*60+30-k,2*k,2*k);
@@ -378,6 +399,8 @@
   }
   // Portrait art is composed from the original plate and a complete pose.
   async function cover() {
+    if(film.style==='album')return Album.cover(film);
+    if(film.style==='y2k')return Y2K.cover(film);
     const portrait = document.createElement('canvas');
     portrait.width=1080; portrait.height=1440;
     const g=portrait.getContext('2d'), coast=film.style==='coast';
@@ -417,20 +440,41 @@
 
   async function start() {
     film=await (await fetch('timeline.json')).json();
-    await PixelCast.load(film.style==='coast' ? undefined : film.shots.map(s=>s.action));
+    spectrum=await (await fetch('spectrum.json')).json();
+    await PixelCast.load(film.castPack==='coast' || film.style==='album' ? undefined : film.shots.map(s=>s.action));
+    if (film.style==='y2k')Y2K.tint(film.wardrobe);
     await Promise.all(Object.entries(film.art).map(async ([id,path])=>{
       const img=images[id]=new Image();img.src=path;
       try{await img.decode();}catch{throw Error('Missing image '+path);}
     }));
     const shots=film.shots.map(s=>({...s,draw:(g,u,e,t)=>draw(g,s,u,e,t),
       enter:transition(s.transition),blend:Math.min(.34,(s.end-s.start)*.3)}));
+    let opening;
     const paint=PixelMV.create(canvas,{duration:film.duration,shots,cues:film.cues,
-      caption:(...args)=>PixelMV.karaoke(...args,film.caption)});
-    render=t=>{
-      paint(t);
-      if(film.style==='coast' && film.title && t<film.titleDuration)
-        title(canvas.getContext('2d'),film.title,t,film.titleDuration,true);
-    };
+      caption:(g,cue,t,w,h)=>{
+        if(film.style==='coast' && film.title && t<film.titleDuration)
+          title(g,film.title,t,film.titleDuration,true);
+        // Composite the opening before captions so the current lyric never jumps back.
+        if(opening){
+          const left=film.duration-t, span=Math.min(.4,film.duration*.18);
+          if(left<span){
+            const p=clamp((span-left)/(span*.88));
+            g.save();g.beginPath();g.arc(w/2,h/2,Math.hypot(w,h)*.51*ease(p),0,2*PI);
+            g.clip();g.drawImage(opening,0,0);g.restore();
+          }
+        }
+        PixelMV.karaoke(g,cue,t,w,h,film.caption);
+      }});
+    if(film.visualLoop && shots.at(-1).action!=='rewind'){
+      const first=document.createElement('canvas');
+      first.width=W;first.height=H;
+      const ctx=first.getContext('2d');ctx.imageSmoothingEnabled=false;
+      shots[0].draw(ctx,0,0,0);
+      if(film.style==='coast' && film.title && film.titleDuration)
+        title(ctx,film.title,0,film.titleDuration,true);
+      opening=first;
+    }
+    render=paint;
     window.mv.duration=film.duration;
     if(!new URLSearchParams(location.search).has('export')){
       const audio=document.querySelector('audio');audio.src='/track';

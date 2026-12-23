@@ -107,6 +107,7 @@ function save(multi){
 }
 async function init(){
   all=(await cast.load()).sort((a,b)=>a.id.split('.')[0]===b.id.split('.')[0]?0:['pair','boy','girl'].indexOf(a.id.split('.')[0])-['pair','boy','girl'].indexOf(b.id.split('.')[0]));
+  window.Y2K?.tint();
   $('total').textContent=all.length+' 组动作　·　'+all.length*3+' 张原画';
   paintSky();grid();requestAnimationFrame(tick);
   document.querySelectorAll('[data-role]').forEach(el=>el.onclick=()=>{

@@ -1,4 +1,4 @@
-# Pixel MV 2.3 运行手册
+# Pixel MV 2.4 运行手册
 
 新歌先选画风，再选节奏。本文以经典包为例。海风版、同曲保留切点换装、竖屏封面及音轨核验见[美术与发布手册](art-direction.md)。
 
@@ -23,6 +23,18 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 - --instrumental 用于纯音乐。--resume 保留项目调整，从 web/timeline.json 读取，重做分析另开目录。音源路径在 source.json，迁移时可以传 --audio 指向同版原文件。项目不打包歌曲。
 - 把工程和输出放在剩余空间足够的本地磁盘。解码缓存在内存，逐帧管道送编码器，失败会移除本次 .part.mp4。输出目录要支持硬链接。仅清理得到授权的工作文件。
 
+<a id="syllables"></a>
+## 中英文混唱
+
+用 `--lyrics` 传入 JSON，按听到的字、词或音节给出绝对秒数。以下为格式示例。
+
+```json
+[{"start":1.1,"end":3.4,"text":"城市 city",
+  "syllables":[["城",1.1,1.6],["市",1.6,2.2],[" ci",2.2,2.8],["ty",2.8,3.4]]}]
+```
+
+各段拼起来须与 text 完全一致，包括空格。导入时会展开到 estimatedWordTimes 并写入 timingSource，音节内按字符插值，自动对齐不覆盖这些锚点。手改已有工程时直接改逐字数组。全句实校用 times，部分插值用 timingSource 为 mixed，整句核实后可改为 verified 并移除旧估时字段。旧工程只在 method 声明估时而未区分句子时，报告保守标出相关句子。注意区分歌词内容正确、词级对齐与逐字听校。
+
 ## 节奏与切点
 
 新建时可选 `--mode auto`（默认）、`narrative`、`beat`、`mixed`。自动模式用每句字词密度、重复句、分段能量估计快段占比，长间奏按约四秒分窗。快段占比达到 72% 选卡点，18% 至 72% 之间选混合，其余选叙事。混合按局部快慢调度，段落相近时可能只有一种节奏。模型没有分离人声，听感重音需结合歌词核实。
@@ -45,10 +57,12 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 
 | 角色前缀 | 动作名，前缀和动作之间用英文点号 |
 |---|---|
+| boy | resolve 握拳打气、scout 抬手远望、glide 御风平衡、spark 惊喜心动、heart 指尖比心、wink 眨眼比耶、give 伸手相邀、cheer 举手欢呼、greet 抱拳问好 |
+| pair | blush 牵手相视、cuddle 笑着相拥、pinky 拉钩约定 |
 | pair | bouquet 送花、selfie 合影、tissue 递纸巾、hug 拥抱、hands 牵手、part 松手、rush 牵手跑、five 击掌、umbrella 共伞、argue 争吵、sorry 道歉、stars 搭肩看星 |
 | boy 或 girl | walk 走、run 跑、jump 跳、wave 挥手、reach 挽留、cry 抹泪、call 接电话、sing 演唱、listen 戴耳机、shy 害羞、alone 抱膝、letter 读信 |
 
-这套动作参考双人定稿，用 AI 辅助绘制完整角色，代码按整帧播放。每组 3 张关键帧，适合短镜头。检查头身比例、配饰和手持道具是否连贯。分镜初选会按句中的「她」「女生」「女孩」选择女主，缺少主语时单人动作默认男主，需结合上下文复核。图鉴模板位于 assets/cast.html，原画和清单位于 assets/motion。
+经典包共 48 组。原始角色由 AI 辅助绘制，新增 12 组按原版整姿制作表情和手势，保留透明通道。新相遇可用 boy.spark，心动用 boy.heart，双人相视用 pair.blush，独处失落仍用 boy.alone。核对关键帧里眉眼和动作是否符合歌词，避免连续使用委屈眉。新增动作只在经典包提供，海风和 Y2K 使用自己的动作表。每组 3 张关键帧，适合短镜头。检查头身比例、配饰和手持道具是否连贯。分镜初选会按句中的「她」「女生」「女孩」选择女主，缺少主语时单人动作默认男主，需结合上下文复核。图鉴模板位于 assets/cast.html，原画和清单位于 assets/motion。
 
 <a id="actions"></a>
 ## 内置动作与扩展
@@ -67,7 +81,7 @@ web/timeline.json 是可编辑主文件。根节点含 title、titleDuration、d
 | drop / heart / clock / letter / disc / chime / carousel | 水滴波纹、心碎或复合、怀表、信封、唱片、风铃、旋转木马 |
 | phone / battery / pin / erase / counter | 来电振动、电量耗尽、地图落针、删除照片、数字翻牌（keyword 填要显示的数字） |
 
-在 [导演脚本](../scripts/director.py) 的 SETS 中查看透视相容的背景，bg 填 art 中的键。size 可取远景、全景、中景、近景、特写。focus 为归一化横向位置，通常取 0.35 到 0.65。move 可取 push、pull、left、right。transition 可取 cut、door、iris、whip、paper、tiles，首镜用 cut。variation 为同动作变体序号，hero 为候选高光，broken 控制心是否裂开。可选 foreground 为透明前景键，petals 开启飘叶。
+在 [导演脚本](../scripts/director.py) 的 SETS 中查看透视相容的背景，bg 填 art 中的键。size 可取远景、全景、中景、近景、特写。focus 为归一化横向位置，通常取 0.35 到 0.65。move 可取 push、pull、left、right。transition 可取 cut、door、iris、whip、paper、tiles、shutter、page，首镜用 cut。variation 为同动作变体序号，hero 为候选高光，broken 控制心是否裂开。可选 foreground 为透明前景键，petals 开启飘叶。
 
 需要新道具时，把本地透明 WebP 或 PNG 放到 web/art 并登记到 art，如 "ticketStub": "art/ticket-stub.webp"。保持像素网格、光向和角色比例，复制独立肢体动作帧，避免把整幅图缩放成动作。只在用户允许的范围内制作新美术。内置美术为《枫》工程中制作的 AI 辅助像素图和透明精灵，动画、粒子、运镜、互动、转场和文字由代码处理。新歌按需更换整套美术。
 
@@ -102,3 +116,10 @@ customActions.post = ({g, u, sprite, glow, box}) => {
 含卡点的短片每 0.2 秒、长片每 0.5 秒抽样，叙事段分别为 0.5 秒和 3 秒。核查 .review 内的时间索引、总览、首段近静音候选、hero 图片和 audit.json。含快镜的导出逐帧比较去字幕区域灰度差，weakCutSeconds 标记硬切前后画面差异过小的时间，lowMotionSeconds 标记镜内低运动。纯叙事按 5 Hz 筛查，忽略镜头前 0.35 秒。粒子会造成假变化，暗场也可能被标记，需回看。输出时长与指定区间偏差超过一帧加 50 毫秒会报错。部分预览的 audit.json 使用全曲秒数，index.json 使用片内秒数。
 
 对照认可样片列每 17 秒内的主体事件、景别跳变、转场因果与可截图画面。找出只剩镜头平移、立绘原地晃动、背景重复和歌词不对应的段落，先改动作和结果。把起止各向外延一秒连同接点复渲染。需要逐帧检查时用 review.py --step 0.1。正式交付前按 [验收清单](production.md) 逐项核实。
+
+## 2.4 成片复核
+
+- 四种画风都能用 [分频动画和可选视觉回环](y2k.md)。新建工程会按当前音源生成 web/spectrum.json。旧工程 --resume 保留原版渲染器，想用新版功能可在空目录 --restyle-from，手工镜头和扩展需单独迁移。
+- 除按时间抽样的 sheet 外，storyboard-*.jpg 按实际输出帧为每个可见镜头选一张中间帧，每页最多 24 镜。storyboard.json 记录镜号、片内帧号和全曲时间。用它做封面参考，检查遮挡时仍要连看首中尾。
+- audit.json 的 audio.mode 为 copy 时核对整段解码哈希。转码截取片段时从源文件开头解码，再按时间裁切和重置时间戳。长录音靠后的片段会多花一些解码时间。转码时 audio.checks 把原声和成片顺序解码到 16 kHz 单声道，在头、中、尾各取最长两秒估算相对偏移，样片按 --from 对齐。正数表示成片声音偏晚。偏移超过 20 毫秒或相关值低于 0.9 列为 review，搜索范围最大正负 250 毫秒。过短或静音窗口不能判断，重复节奏可能有多个匹配峰。回听疑点并复核人声和字幕，抽样结果不能证明全轨逐样本相同。
+- 启用视觉回环并导出全片时，loopPictureDelta 为首尾帧去字幕区域的平均灰度差，范围 0 到 255。超过 6 会提示复看。无论值多小，都检查动作方向和字幕是否突然跳变。

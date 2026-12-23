@@ -1,4 +1,4 @@
-"""Pixel MV 2.3: build an editable project, preview, export and inspect it."""
+"""Pixel MV 2.4: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -13,6 +13,8 @@ import threading
 import webbrowser
 
 from director import plan
+import y2k
+from verification import compare_audio, storyboard
 from rhythm import check_rhythm
 from song import align, analyse, decode, lyrics, recognize, transcript
 
@@ -54,6 +56,7 @@ def prepare(args, folder, source):
     intro = max(1.2, shots[0]["end"]) if shots[0]["pace"] == "beat" else shots[0]["end"]
     info.update(title=title, titleDuration=min(2.9, intro, info["duration"]*.7),
                 method=method, cues=cues, shots=shots)
+    info["visualLoop"] = bool(args.loop)
     return make_project(folder, source, info, style, raw)
 
 
@@ -61,25 +64,50 @@ def make_project(folder, source, info, style, raw=None):
     web = folder/"web"
     web.mkdir(parents=True, exist_ok=True)
     assets = ROOT/"assets"
-    pack = assets/"coast" if style == "coast" else assets
+    cast = "coast" if style in ("coast", "y2k") else "classic"
+    pack = assets/"coast" if cast == "coast" else assets
     for name in ["pixel-mv.js", "custom.js", "actors.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
     shutil.copytree(pack/"motion", web/"motion")
-    info.update(version="2.3", style=style)
-    info["cover"] = dict(action="pair.bouquet" if style=="coast" else "pair.hug",
-                         bg="summer0" if style=="coast" else "golden-bridge", frame=2,
-                         artist=info.get("cover", {}).get("artist", ""))
-    if style == "coast":
+    info.update(version="2.4", style=style, castPack=cast)
+    spectrum = info.pop("spectrum", None)
+    if spectrum is None:
+        spectrum = analyse(decode(source))["spectrum"]
+    (web/"spectrum.json").write_text(json.dumps(spectrum, separators=(",", ":")), encoding="utf-8")
+    info["cover"] = dict(frame=2, artist=info.get("cover", {}).get("artist", ""))
+    if style == "y2k":
+        shutil.copy2(assets/"y2k.js", web/"y2k.js")
+        html = html.replace('<script src="custom.js">', '<script src="y2k.js"></script><script src="custom.js">')
+        info["art"] = {}
+        info["caption"] = dict(base="#fffce9", outline="#271438", progress="#ff609a")
+        info["cover"].update(action="pair.hands", bg="y2k/skyline", framing="close", earbuds=True)
+        info["wardrobe"] = dict(shirt="#b9d6ff", dress="#ff8cbb")
+        shots = info["shots"]
+        if (info.get("visualLoop") and len(shots)>1 and shots[0]["action"]=="disc"
+                and shots[-1]["cue"] is None and shots[-1]["end"]-shots[-1]["start"] <= 1.25):
+            shots[-1].update(action="rewind", bg="y2k/rewind", size=y2k.SIZES["rewind"], keyword="")
+    elif style == "album":
+        shutil.copy2(assets/"album.js", web/"album.js")
+        html = html.replace('<script src="custom.js">', '<script src="album.js"></script><script src="custom.js">')
+        info["art"] = {}
+        info["caption"] = dict(base="#fff9ee", outline="#261d29", progress="#ff6558")
+        info["cover"].update(action="pair.blush", future=any(
+            s["action"] in ("future", "old", "grey") for s in info["shots"]))
+    elif style == "coast":
+        info["cover"].update(action="pair.bouquet", bg="summer0")
         shutil.copytree(pack/"scenery", web/"scenery")
         shutil.copy2(pack/"coast.js", web/"coast.js")
         html = html.replace('<script src="studio.js">', '<script src="coast.js"></script><script src="studio.js">')
         info["art"] = {f"board{i}":f"scenery/{i}.png" for i in range(4)}
         info["caption"] = dict(base="#fff9eb", progress="#ff8177", outline="#33333c")
     else:
+        info["cover"].update(action="pair.hug", bg="golden-bridge")
         shutil.copytree(assets/"art", web/"art")
         info["art"] = {p.stem:"art/"+p.name for p in sorted((web/"art").glob("*.webp"))}
         info.pop("caption", None)
+    if style != "y2k":
+        info.pop("wardrobe", None)
     (web/"index.html").write_text(html, encoding="utf-8")
     save(folder/"source.json", {"file":str(source), "bytes":source.stat().st_size})
     if raw is not None:
@@ -124,13 +152,16 @@ def inspect(info, folder, fps=30):
     for i, c in enumerate(cues):
         if c["start"] - last >= 8:
             issues.append(f'{last:.2f}–{c["start"]:.2f}s 核实是间奏还是漏识别')
-        if "+ ASR" in info["method"] and c.get("estimatedWordTimes") and c.get("matchedChars", 0)<len(c["text"])*.5:
+        if ("+ ASR" in info["method"] and c.get("estimatedWordTimes")
+                and c.get("timingSource") != "syllables" and c.get("matchedChars", 0)<len(c["text"])*.5):
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句字级锚点不足一半')
         if c.get("confidence", 1) < .65:
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句识别置信度低')
         if c.get("uncertain"):
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句待听校 {c["uncertain"]}')
-        if not c.get("times") and c.get("estimatedWordTimes"):
+        if ((not c.get("times") and c.get("estimatedWordTimes"))
+                or c.get("timingSource") in ("syllables", "estimated", "mixed")
+                or ("估时" in info["method"] and not c.get("timingSource"))):
             timings.append(i+1)
         elif not c.get("times"):
             issues.append(f'{c["start"]:.2f}s 缺字级进度')
@@ -150,13 +181,19 @@ def inspect(info, folder, fps=30):
     if stats.get("beatCuts"):
         peaks = "未检测到重音峰值" if stats["nearAccent"] is None else f'距音频峰值 65 ms 内 {stats["nearAccent"]}/{stats["beatCuts"]} 次'
         rows.append(f'最大网格偏差 {stats["maxGridErrorMs"]} ms · {peaks}')
-    rows.append(f'美术 {info.get("style","项目自定义")} · 时间轴 {info.get("version","旧版")}')
+    style = info.get("style", "项目自定义")
+    if style == "coast" and all(s["bg"].lower().startswith("y2k/") for s in shots):
+        style = "y2k (自定义)"
+    rows.append(f'美术 {style} · 人物 {info.get("castPack", info.get("style", "自定义"))} · 时间轴 {info.get("version","旧版")}')
+    if timings:
+        rows.append("含插值或估时的句序 " + ", ".join(map(str, timings)))
     rows += ["", "## 待看与待听", ""]
     table = ["", "## 镜头表", "", "|秒|节奏|歌词|意象|动作|场景|景别|运镜|衔接|", "|---|---|---|---|---|---|---|---|---|"]
     for i,s in enumerate(shots):
         if s.get("needsDirection"):
             issues.append(f'{s["start"]:.2f}s 未命中具体意象，按歌词重排动作')
-        key = (s["action"],s["bg"],s["size"],s["focus"])
+        # Album scenes own their framing. A different generic focus is still the same composition.
+        key = (s["action"],) if style == "album" else (s["action"],s["bg"],s["size"],s["focus"])
         if key in used:
             issues.append(f'{s["start"]:.2f}s 与 {used[key]:.2f}s 构图相似，重画或换机位')
         used[key] = s["start"]
@@ -190,7 +227,7 @@ def pcm_hash(path):
         "-c:a", "pcm_f32le", "-f", "hash", "-hash", "sha256", "-"]).decode().strip()
 
 
-def audit_video(output, review, info, start, end, fps, copied_from=None):
+def audit_video(output, review, info, start, end, fps, source, copy):
     meta = json.loads((review/"index.json").read_text(encoding="utf-8"))
     durations = {s["codec_type"]:float(s["duration"]) for s in meta["streams"] if s["codec_type"] in ("video","audio")}
     if len(durations)!=2 or any(abs(d-(end-start)) > 1/fps+.05 for d in durations.values()):
@@ -198,14 +235,22 @@ def audit_video(output, review, info, start, end, fps, copied_from=None):
     starts = {s["codec_type"]:float(s["start_time"]) for s in meta["streams"] if s["codec_type"] in durations}
     if any(abs(pos) > .001 for pos in starts.values()):
         raise ValueError(f"Check nonzero A/V starts {starts}")
-    audio = {"mode":"copy" if copied_from else "aac"}
-    if copied_from:
+    audio = {"mode":"copy" if copy else "aac"}
+    if copy:
         audio["decodedHash"] = pcm_hash(output)
-        if audio["decodedHash"] != pcm_hash(copied_from):
+        if audio["decodedHash"] != pcm_hash(source):
             raise ValueError("Decoded audio differs from the source after stream copy")
+    else:
+        audio["checks"] = compare_audio(source, output, start, end)
+        if any(c["status"] != "ok" for c in audio["checks"]):
+            print("Review audio checks:", audio["checks"])
+    video = next(s for s in meta["streams"] if s["codec_type"]=="video")
+    count = int(video["nb_frames"])
+    pages = storyboard(output, review, info["shots"], start, end, fps, count)
+    loop = info.get("visualLoop") and not start and end == info["duration"]
     # Ignore the bottom caption band. Low variation is a review signal, never an aesthetic score.
     rapid = any(s.get("pace")=="beat" and s["start"]<end and s["end"]>start for s in info["shots"])
-    hz = fps if rapid else 5
+    hz = fps if rapid or loop else 5
     samples = subprocess.check_output(["ffmpeg", "-v","error","-i",str(output),"-an","-vf",
         f"fps={hz},scale=96:54:flags=area,crop=96:44:0:0,format=gray","-f","rawvideo","-"])
     frames = np.frombuffer(samples, dtype=np.uint8).reshape(-1,44,96).astype(np.int16)
@@ -227,7 +272,10 @@ def audit_video(output, review, info, start, end, fps, copied_from=None):
             subprocess.run(["ffmpeg","-v","error","-ss",str(at-start),"-i",str(output),
                 "-frames:v","1","-update","1",str(review/f"hero-{i+1}.png")],check=True)
             highlights.append(round(float(at),2))
-    save(review/"audit.json", dict(songStart=start, songEnd=end, streams=durations, starts=starts, audio=audio,
+    boundary = round(float(np.abs(frames[0]-frames[-1]).mean()), 3) if loop else None
+    if boundary is not None and boundary > 6:
+        print("Review final-to-first picture change:", boundary)
+    save(review/"audit.json", dict(storyboards=pages, loopPictureDelta=boundary, songStart=start, songEnd=end, streams=durations, starts=starts, audio=audio,
                                    lowMotionSeconds=still, weakCutSeconds=weak, heroSeconds=highlights))
     print("Low motion candidates (song seconds):",still,"Hero stills:", highlights)
 
@@ -247,14 +295,15 @@ def main():
     group.add_argument("--lyrics", type=Path, help="LRC or timed JSON array")
     group.add_argument("--asr-json", type=Path, help="Reuse a local segments/words transcript")
     group.add_argument("--instrumental", action="store_true")
-    p.add_argument("--style", choices=["classic","coast"], help="Art and wardrobe for a new project")
+    p.add_argument("--style", choices=["classic","coast","y2k","album"], help="Art and wardrobe for a new project")
+    p.add_argument("--loop", action="store_true", help="Match the final picture to the opening without touching audio")
     action = p.add_mutually_exclusive_group()
     action.add_argument("--restyle-from", type=Path, help="Rebuild visuals in a new folder, keeping cues and cuts")
     action.add_argument("--resume", action="store_true", help="Read the edited timeline without regenerating it")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--plan-only", action="store_true")
     mode.add_argument("--preview", action="store_true")
-    mode.add_argument("--cover", action="store_true", help="Compose a standalone portrait cover for a 2.3 project")
+    mode.add_argument("--cover", action="store_true", help="Compose a standalone portrait cover for a 2.3+ project")
     p.add_argument("--out", type=Path)
     p.add_argument("--chrome")
     p.add_argument("--from", dest="start", type=float, default=0)
@@ -276,6 +325,8 @@ def main():
         p.error("Use --cover with a PNG output and no clip range")
     if not args.plan_only and not args.preview and (output.exists() or (not args.cover and review.exists())):
         p.error("Use a new --out filename")
+    if args.resume and args.loop:
+        p.error("Edit visualLoop in a 2.4 timeline when resuming.")
     if args.resume and args.style:
         p.error("Use --restyle-from with a new --project to change style")
     if args.restyle_from:
@@ -295,6 +346,7 @@ def main():
         if args.restyle_from:
             info["shots"] = plan(info, info["cues"], info["title"], style=args.style, locked=True)
             info.pop("cast", None)
+            info["visualLoop"] = bool(args.loop or info.get("visualLoop"))
             if info["title"] and not info["titleDuration"]:
                 info["titleDuration"] = min(1.5, info["duration"]*.7)
             make_project(folder, source, info, args.style)
@@ -355,7 +407,7 @@ def main():
     step = ("0.2" if rapid else "0.5") if end-args.start <= 25 else ("0.5" if rapid else "3")
     subprocess.run([sys.executable, str(ROOT/"scripts"/"review.py"), str(output), str(review),
                     "--step", step, "--decode"], check=True)
-    audit_video(output,review,info,args.start,end,args.fps,source if copy else None)
+    audit_video(output,review,info,args.start,end,args.fps,source,copy)
 
 
 if __name__ == "__main__":

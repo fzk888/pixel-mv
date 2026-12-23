@@ -4,6 +4,8 @@ import hashlib
 from collections import Counter
 from rhythm import schedule
 import coast
+import y2k
+import album
 
 # Action -> sets with compatible perspective and floor, available framing.
 SETS = {
@@ -56,7 +58,24 @@ for pose, scene in dict(bouquet="hug", selfie="camera", tissue="hug", hug="hug",
                         umbrella="rain", argue="argue", sorry="hug", stars="aurora").items():
     SETS[f"pair.{pose}"] = SETS[scene]
 
+for pose in "resolve scout glide spark heart wink give cheer greet".split():
+    SETS[f"boy.{pose}"] = SETS["boy"]
+for pose in "blush cuddle pinky".split():
+    SETS[f"pair.{pose}"] = SETS["hug"]
+
 THEMES = [
+    ("拉钩|拉勾|勾勾手|勾小指", "pair.pinky pair.blush"),
+    ("相视一笑|笑着牵手|相視一笑", "pair.blush pair.hands"),
+    ("笑着拥抱|开心地抱|笑着相拥", "pair.cuddle pair.hug"),
+    ("握紧拳|握拳|攥紧拳", "boy.resolve solo.jump"),
+    ("抬手远望|举目远望", "boy.scout solo.wave"),
+    ("御剑|御风|乘风飞", "boy.glide solo.jump"),
+    ("眼前一亮|眼里有光|怦然心动", "boy.spark solo.shy"),
+    ("比心|指尖爱心", "boy.heart solo.shy"),
+    ("比耶|眨眨眼|眨眼|wink", "boy.wink solo.wave"),
+    ("伸手邀请|向你伸手", "boy.give solo.reach"),
+    ("欢呼|欢欣雀跃", "boy.cheer solo.jump"),
+    ("抱拳|作揖", "boy.greet solo.wave"),
     ("送花|一束花|花束|玫瑰", "pair.bouquet solo.shy gift"),
     ("自拍|合照|合影", "pair.selfie camera album"),
     ("递纸巾|递给我纸巾|替我擦泪", "pair.tissue solo.cry"),
@@ -147,6 +166,9 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
     end = song["duration"]
     seed = int(hashlib.sha256((title+str(song["energy"][:100])).encode()).hexdigest()[:8], 16)
     summer = style == "coast"
+    urban = style == "y2k"
+    pack = {"y2k": y2k, "album": album}.get(style)
+    rules = pack.THEMES if pack else coast.THEMES if summer else THEMES
     cuts = list(locked_cuts(song)) if locked else schedule(song, cues, mode, bpm, offset)
     shots, used, history, ranks = [], Counter(), {}, []
     action_count = Counter()
@@ -154,8 +176,9 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
         stop = cuts[i+1][0] if i+1 < len(cuts) else end
         line = cues[ci]["text"] if ci is not None else ""
         # Resolve phrases before generic characters. Schedule concrete images in sung order.
+        current = []
         matches = []
-        for pattern, actions in (coast.THEMES if summer else THEMES):
+        for pattern, actions in rules:
             for match in re.finditer(pattern, line, re.I):
                 if not any(match.start()<b and match.end()>a for a,b,_ in matches):
                     matches.append((match.start(), match.end(), actions.split()))
@@ -169,6 +192,9 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             times = cue.get("times") or cue.get("estimatedWordTimes")
             onsets = [times[pos][0] if times and pos < len(times) else cue["start"] for pos,_,_ in matches]
             current = [k for k, onset in enumerate(onsets) if t <= onset < stop]
+            if pack and fast:
+                # Save a late hook for the closer edge instead of showing it a full cut early.
+                current = [k for k in current if onsets[k]-t <= stop-onsets[k] or stop-onsets[k] > .17]
             if fast:
                 nearest = min(range(len(onsets)), key=lambda k: abs(onsets[k]-t))
                 if abs(onsets[nearest]-t) <= min(.24,(stop-t)/2):
@@ -176,7 +202,22 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             anchor = current[0] if current else max([k for k,onset in enumerate(onsets) if onset<t] or [0])
             role = "girl" if re.search("她|女孩|女生", line) else "boy"
             hits = [[a.replace("solo.", role+".") for a in group] for group in hits]
+            if rules is THEMES and role == "girl":
+                # Only choose a male-specific gesture when the boy performs it.
+                for k, (start, _, group) in enumerate(matches):
+                    if group[0].startswith("boy.") and len(group) > 1 and group[1].startswith("solo."):
+                        if not re.search(r"(?:我|他|男生|男孩)(?:向|给|对|朝|冲)(?:她|女孩|女生)$", line[:start]):
+                            hits[k] = hits[k][1:]
             choices = hits[anchor]
+            if style == "album" and choices[0] in ("future", "grey") and action_count[choices[0]]:
+                choices = sorted(choices, key=lambda a: action_count[a])
+            if pack and fast and not current and onsets[0]-t > .17:
+                # A late word may justify an insert, but keep earlier vocals bound.
+                if not locked and cue["start"] >= stop-.17:
+                    ci, line = None, ""
+                hits, choices = [], pack.INTERLUDES
+        elif pack:
+            choices = pack.INTERLUDES
         elif summer:
             seq = coast.INTERLUDES[min(2, int(t/end*3))]
             pos = 0 if i == 0 else (seed+i) % len(seq)
@@ -196,7 +237,7 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             choices = (["music","camera","journey","ticket","carousel","arcade","gift","sky","disc","chess"]
                        if power>.65 else ["boy","girl","letter","boat","clock","album","project","chime","train","sky"])
         recent = [s["action"] for s in shots[-5:]]
-        if hits and not current and all(choice in recent for choice in choices):
+        if hits and not current and not pack and all(choice in recent for choice in choices):
             choices = choices + [act for group in hits for act in group if act not in choices]
             if not summer and all(choice in recent for choice in choices):
                 choices += {"sky":["clock","project"], "aurora":["chime","candle"], "leaf":["journey","album"],
@@ -206,13 +247,37 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
         def score(action):
             return (action in recent[-1:], action in prior, bool(hits and (current or (fast and not j)) and action != choices[0]), action in recent,
                     action_count[action], choices.index(action) if hits or ci is None else (choices.index(action)*17+seed+i*7)%len(choices))
-        action = min(choices, key=score)
+        if pack:
+            # A hook gets the nearest edge, and hand-offs get a visible response.
+            if style == "album" and not hits and recent[-1:] == ["cinema"] and "seats" not in recent:
+                action = "seats"
+            elif urban and recent[-1:] == ["pass"] and not current:
+                action = "listen"
+            else:
+                action = min(choices, key=lambda a: (a in recent, bool(current and a != choices[0]),
+                                                      action_count[a], score(a)))
+                if action in recent or (hits and not current and action_count[action]):
+                    pool = pack.INTERLUDES
+                    action = min(pool, key=lambda a: (a in recent, action_count[a], (pool.index(a)+seed+i)%len(pool)))
+                    hits = []
+        else:
+            action = min(choices, key=score)
         if summer and action in recent[-1:]:
             # A single visual hit can span several cuts. Flag a new insert for direction.
             action = next(a for a in coast.INTERLUDES[min(2, int(t/end*3))] if a not in recent)
             hits = []
+        if urban and ci is None and title:
+            if i == 0:
+                action = "disc"
+            elif i == 1 and shots[0]["action"] == "disc" and t < .75:
+                action = "groove"
+        if style == "album" and not i and title and (ci is None or not hits or
+                (stop >= 1 and len(cuts) > 1 and cuts[1][1] == ci)):
+            action, hits = "title", []
         prior.add(action)
-        if summer:
+        if pack:
+            sets, sizes = [style+"/"+action], [pack.SIZES[action]]
+        elif summer:
             size, *plates = coast.SCENES[action]
             sets, sizes = [f"summer{k}" for k in plates], [size]
         else:
@@ -231,10 +296,21 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
                       "arcade":"tiles","journey":"paper","heart":"iris","frost":"door"}.get(
                           action, ["cut","cut","paper","cut","door","cut","tiles","whip"][i%8])
         word = line[matches[anchor][0]:matches[anchor][1]] if hits else ""
-        shots.append(dict(start=t, end=stop, cue=ci, occurrence=occurrence, action=action, bg=bg, size=size, needsDirection=bool(line and not hits),
+        shots.append(dict(start=t, end=stop, cue=ci, occurrence=occurrence, action=action, bg=bg, size=size, needsDirection=bool(line and not hits and action != "title"),
                           pace="beat" if fast else "narrative", keyword=word,
                           move=["push","left","pull","right"][(i+seed)%4], transition=transition if i and not fast else "cut",
                           variation=variation, broken=bool(re.search("碎|裂|分开|痛|伤害|伤人|埋怨|hurt|broken|break", line, re.I)), focus=[.5,.38,.62][variation%3], hero=False))
+        if pack:
+            if action in pack.WORDS and word:
+                shots[-1]["display"] = word
+            if not locked:
+                prev = recent[-1] if recent else None
+                shots[-1]["transition"] = "cut"
+                if style == "album" and stop-t >= .55:
+                    if prev in ("snap", "selfie", "focus"):
+                        shots[-1]["transition"] = "shutter"
+                    elif prev in ("book", "calendar", "wallet"):
+                        shots[-1]["transition"] = "page"
         if action=="phone" and re.search("未接|无人接听|無人接聽|不.{0,3}(拨|撥|打)|missed call",line,re.I):
             shots[-1]["missed"] = True
         if locked:
@@ -242,7 +318,7 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             for field in ("start", "end", "transition", "hero", "move", "pace"):
                 if field in old:
                     shots[-1][field] = old[field]
-        hero = action in coast.HERO if summer else action in HERO or action.startswith("pair.")
+        hero = action in (pack.HERO if pack else coast.HERO if summer else HERO) or action.startswith("pair.")
         ranks.append((hero, power, stop-t, i))
     if locked:
         return shots

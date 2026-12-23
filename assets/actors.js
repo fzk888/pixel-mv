@@ -52,7 +52,7 @@ function separate(img,rows){
   const w=img.naturalWidth,h=img.naturalHeight;
   const board=stage(w,h),g=board.getContext('2d',{willReadFrequently:true});
   g.drawImage(img,0,0);
-  const px=key(g,w,h,rows[0]);
+  const px=rows[0].matte==='alpha'?g.getImageData(0,0,w,h).data:key(g,w,h,rows[0]);
   function boundaries(length,a,b,alongX){
     const count=new Int32Array(length);
     for(let j=a;j<b;j++)for(let i=0;i<length;i++){
@@ -82,7 +82,7 @@ function separate(img,rows){
       if(right<=left||bottom<=top)throw Error('Empty pose '+row.id);
       // Keep standing feet planted when a hand or a sound mark extends sideways.
       let anchor=(left+right)/2;
-      if(/^(boy|girl)\.(wave|reach|cry|call|sing|listen|shy|letter)$/.test(row.id)){
+      if(row.anchor==='feet'||/^(boy|girl)\.(wave|reach|cry|call|sing|listen|shy|letter)$/.test(row.id)){
         let lo=right,hi=left;
         for(let y=bottom-12;y<=bottom;y++)for(let x=left;x<=right;x++){
           if(px[4*(y*w+x)+3]>128){lo=Math.min(x,lo);hi=Math.max(x,hi)}

@@ -113,7 +113,7 @@ def schedule(song, cues, mode, bpm, offset):
                 if fast and was_fast:
                     # Leave room for a response during rests or sustained words.
                     accent = distance(accents,t) <= .065
-                    quiet = power < .45 or (rate < 4 and ci is not None)
+                    quiet = power < .45 or (rate < 4 and ci is not None and not accent)
                     hold = 1.15 if power < .25 else .72 if quiet else .55
                     if t-prev < hold and (quiet or (not accent and rate < 7)):
                         continue

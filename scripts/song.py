@@ -22,13 +22,19 @@ def analyse(audio):
     frames = np.lib.stride_tricks.sliding_window_view(x, 1024)[::320]
     rms = np.sqrt(np.mean(frames[:, :320] ** 2, axis=1))
     active = np.flatnonzero(rms > .003)
-    flux, bass = [], []
+    flux, bass, bands = [], [], []
+    # Reuse the onset transform. Keep the time base independent of video FPS.
+    bounds = np.geomspace(3, 512, 17).round().astype(int)
     prev = np.zeros(513)
     for i in range(0, len(frames), 512):
         spec = np.log1p(np.abs(np.fft.rfft(frames[i:i+512] * np.hanning(1024))))
+        bands.append(np.sqrt(np.add.reduceat(spec[:, :512]**2, bounds[:-1], axis=1)))
         flux.extend(np.maximum(0, np.diff(spec, axis=0, prepend=prev[None, :])).sum(axis=1))
         bass.extend(np.maximum(0, np.diff(spec[:, 2:10], axis=0, prepend=prev[None, 2:10])).sum(axis=1))
         prev = spec[-1]
+    levels = np.concatenate(bands)
+    levels /= np.maximum(.001, np.percentile(levels, 99, axis=0))
+    levels = np.rint(np.minimum(levels, 1)*100).astype(np.uint8)
     onset = np.maximum(0, flux - np.median(flux))
     # Broadband attacks plus low-frequency drum accents. The window starts 32 ms
     # before its centre. Keep peaks independent of the grid for later review.
@@ -50,7 +56,8 @@ def analyse(audio):
             if pos < len(audio)/RATE:
                 beats.append(round(pos, 4))
     energy = np.clip(rms / max(float(np.percentile(rms, 96)), .0001), 0, 1)
-    return dict(duration=len(audio)/RATE, firstSound=int(active[0])/50 if len(active) else None,
+    return dict(spectrum=dict(step=.02, center=.032, levels=levels.tolist()),
+                duration=len(audio)/RATE, firstSound=int(active[0])/50 if len(active) else None,
                 bpmEstimate=round(3000/period, 1) if beats else None, beats=beats, accents=peaks,
                 energyStep=.1, energy=[round(float(energy[i:i+5].mean()), 3) for i in range(0, len(rms), 5)])
 
@@ -118,7 +125,7 @@ def align(cues, raw):
     words = transcript(raw, cues[-1]["end"])
     chars = [(ch.lower(), a, b) for c in words for ch, (a,b) in zip(c["text"], c["estimatedWordTimes"])]
     for cue in cues:
-        if cue.get("times"):
+        if cue.get("times") or cue.get("timingSource") == "syllables":
             continue
         a, b, text = cue["start"], cue["end"], cue["text"]
         candidates = [(ch,left,right) for ch,left,right in chars if left>=a and right<=b]
@@ -140,6 +147,17 @@ def align(cues, raw):
             cue["matchedChars"] = matched
 
 
+def expand_syllables(cue):
+    """Expand hand-marked word/syllable anchors. Always report interpolation."""
+    units = cue.pop("syllables")
+    if not units or "".join(text for text, _, _ in units) != cue["text"]:
+        raise ValueError("歌词和音节不匹配，请保留空格及标点")
+    if any(not text or not cue["start"] <= a < b <= cue["end"] for text, a, b in units):
+        raise ValueError("音节为空或时间越界")
+    cue["estimatedWordTimes"] = [span for text, a, b in units for span in distribute(text, a, b)]
+    cue["timingSource"] = "syllables"
+
+
 def lyrics(path, duration):
     src = Path(path).read_text(encoding="utf-8-sig")
     if path.suffix.lower() == ".json":
@@ -154,7 +172,11 @@ def lyrics(path, duration):
                 b = lines[i+1][0] if i+1 < len(lines) else duration
                 cues.append(dict(start=a, end=min(b, a+6, duration), text=text))
     for c in cues:
-        if not c.get("times") and not c.get("estimatedWordTimes"):
+        if c.get("syllables") is not None:
+            if c.get("times"):
+                raise ValueError("Use either syllables or times")
+            expand_syllables(c)
+        elif not c.get("times") and not c.get("estimatedWordTimes"):
             c["estimatedWordTimes"] = distribute(c["text"], c["start"], c["end"])
     if not cues:
         raise ValueError("No timed lyrics. Use timestamped LRC or a JSON array.")

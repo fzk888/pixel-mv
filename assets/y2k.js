@@ -953,7 +953,7 @@
       sky(false, 264, 90, 66 - 18 * u);
       town(false, 9 * u, 23);
       wire(6, 28 * u);
-      rail(195, 166 * u);
+      if (/列车|train/i.test(shot.keyword)) rail(195, 166 * u);
       dust(12);
     },
     crossing() {
@@ -1064,7 +1064,7 @@
           if (u > i * 0.12 && j % 3 === 0) spark(x + (j % 4) * 14 - 20, yy, 2 + 3 * S(i * 2 + j + t * 10), Y);
         }
       }
-      rail(198, 184 * u);
+      if (/列车|train/i.test(shot.keyword)) rail(198, 184 * u);
       spark(414, 47, 9 + k * 5);
       dust(23);
     },

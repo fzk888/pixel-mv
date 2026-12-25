@@ -1,4 +1,4 @@
-"""Pixel MV 2.5: build an editable project, preview, export and inspect it."""
+"""Pixel MV 2.6: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -67,11 +67,11 @@ def make_project(folder, source, info, style, raw=None):
     assets = ROOT/"assets"
     cast = "coast" if style in ("coast", "y2k") else "classic"
     pack = assets/"coast" if cast == "coast" else assets
-    for name in ["pixel-mv.js", "custom.js", "actors.js", "studio.js"]:
+    for name in ["pixel-mv.js", "custom.js", "stage.js", "actors.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
     shutil.copytree(pack/"motion", web/"motion")
-    info.update(version="2.5", style=style, castPack=cast)
+    info.update(version="2.6", style=style, castPack=cast)
     spectrum = info.pop("spectrum", None)
     if spectrum is None:
         spectrum = analyse(decode(source))["spectrum"]
@@ -81,13 +81,16 @@ def make_project(folder, source, info, style, raw=None):
         for script in (["winter-cast", "winter"] if style == "winter" else [style]):
             shutil.copy2(assets/(script+".js"), web/(script+".js"))
             html = html.replace('<script src="custom.js">', f'<script src="{script}.js"></script><script src="custom.js">')
+    if style == "classic":
+        shutil.copy2(assets/"gestures.js", web/"gestures.js")
+        html = html.replace('<script src="actors.js">', '<script src="gestures.js"></script><script src="actors.js">')
     if style != "winter":
         info.pop("winter", None)
     if style == "winter":
         info["art"] = {}
         info["caption"] = dict(base="#fffdfa", progress="#ff694f", outline="#10233a")
         info["winter"] = dict(winter.props(info["cues"]), hat=True)
-        info["cover"].update(action="pair.blush", scene="station")
+        info["cover"].update(action="pair.blush", scene="station" if info["winter"]["station"] else "peaks")
     elif style == "y2k":
         info["art"] = {}
         info["caption"] = dict(base="#fffce9", outline="#271438", progress="#ff609a")
@@ -193,15 +196,25 @@ def inspect(info, folder, fps=30):
     if style == "coast" and all(s["bg"].lower().startswith("y2k/") for s in shots):
         style = "y2k (自定义)"
     rows.append(f'美术 {style} · 人物 {info.get("castPack", info.get("style", "自定义"))} · 时间轴 {info.get("version","旧版")}')
+    event_count = sum(len(s.get("events", ())) for s in shots)
+    rows.append(f'镜内反馈 {event_count} 个，单独计算，不增加切镜数')
     if timings:
         rows.append("含插值或估时的句序 " + ", ".join(map(str, timings)))
     rows += ["", "## 待看与待听", ""]
     table = ["", "## 镜头表", "", "|秒|节奏|歌词|意象|动作|场景|景别|运镜|衔接|", "|---|---|---|---|---|---|---|---|---|"]
     for i,s in enumerate(shots):
+        if "castHeight" in s and not 0 < s["castHeight"] <= 1:
+            raise ValueError(f"Invalid castHeight at {s['start']}s")
+        for event in s.get("events", []):
+            if (not s["start"] <= event["at"] < s["end"] or event["kind"] not in ("pulse", "meter")
+                    or event.get("duration", .38) <= 0 or not {"x", "y"} <= event.keys()):
+                raise ValueError(f"Invalid event at {s['start']}s")
+        if s.get("replacedTransition"):
+            issues.append(f'{s["start"]:.2f}s 自定义转场 {s["replacedTransition"]} 暂用直切，按新画风重设')
         if s.get("needsDirection"):
-            issues.append(f'{s["start"]:.2f}s 未命中具体意象，按歌词重排动作')
+            issues.append(f'{s["start"]:.2f}s 待设计，依据歌词或相邻动作安排')
         # Album and winter scenes own their framing. A different generic focus is still the same composition.
-        key = (s["action"],) if style in ("album", "winter") else (s["action"],s["bg"],s["size"],s["focus"])
+        key = (s["action"],) if style in ("album", "winter") else (s["action"],s["bg"],s["size"],s["focus"],s.get("castHeight"))
         if key in used:
             issues.append(f'{s["start"]:.2f}s 与 {used[key]:.2f}s 构图相似，重画或换机位')
         used[key] = s["start"]
@@ -316,6 +329,7 @@ def main():
     p.add_argument("--chrome")
     p.add_argument("--from", dest="start", type=float, default=0)
     p.add_argument("--to", type=float)
+    p.add_argument("--environment", action="store_true", help="Wider classic actor framing in a new project")
     p.add_argument("--width", type=int, choices=[480,960,1280,1920], default=1920)
     p.add_argument("--fps", type=int, default=30)
     args = p.parse_args()
@@ -333,6 +347,8 @@ def main():
         p.error("Use --cover with a PNG output and no clip range")
     if not args.plan_only and not args.preview and (output.exists() or (not args.cover and review.exists())):
         p.error("Use a new --out filename")
+    if args.environment and (args.resume or args.style not in (None, "classic")):
+        p.error("--environment is for new classic projects. Edit castHeight per shot for an existing classic project.")
     if args.resume and args.loop:
         p.error("Edit visualLoop in the project timeline when resuming.")
     if args.resume and args.style:
@@ -365,6 +381,13 @@ def main():
             p.error("Provide --audio for a new project")
         source = args.audio.resolve(strict=True)
         info = prepare(args, folder, source)
+    if args.environment:
+        for shot in info["shots"]:
+            action = shot["action"]
+            if action.startswith(("pair.", "girl.", "boy.")) or action in ("boy", "girl", "alone"):
+                shot["castHeight"] = (.31 if action.startswith("pair.") and shot["size"] != "远景"
+                                      else {"远景": .17, "全景": .22, "中景": .25, "近景": .33, "特写": .48}[shot["size"]])
+        save(web/"timeline.json", info)
     inspect(info, folder, args.fps)
     if args.plan_only:
         return

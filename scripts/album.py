@@ -76,8 +76,6 @@ THEMES = [
     (r"心动|心跳|心里|爱情|喜欢|爱|love", "heart sparkle back"),
 ]
 # Unmatched lines still need review. Keep silver hair and declarations out of filler shots.
-INTERLUDES = ("street lens clock meadow reel skyboat calendar sun focus book shop "
-              "snap hello cinema seats portrait selfie sand noodles first keys home "
-              "spot stage solo dance").split()
+INTERLUDES = "lens focus portrait reel mirror solo street".split()
 HERO = set("future old cinema skyboat dance promise rose selfie meadow stage love".split())
 WORDS = {"love"}

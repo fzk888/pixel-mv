@@ -1,4 +1,4 @@
 interface:
-  display_name: "像素歌词 MV 2.5"
-  short_description: "按歌词选用五种画风或设计新场景，用音乐驱动像素动画、卡点和角色互动，导出成片与竖版封面"
+  display_name: "像素歌词 MV 2.6"
+  short_description: "按歌词设计像素场景、角色表演和卡点，支持环境取景、高清合成、竖版封面与本地版本对照"
   default_prompt: "用 $pixel-mv 把这首歌做成像素风 MV，先打磨代表性片段，再按同一画面标准完成全曲。"

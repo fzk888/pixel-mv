@@ -68,7 +68,7 @@ function strip(){
   for(let i=0;i<3;i++){
     const el=document.createElement('button');el.className='frame';el.innerHTML='<small>0'+(i+1)+'</small><canvas width="320" height="216"></canvas>';
     cast.draw(el.lastChild.getContext('2d'),clip.id,0,160,199,180,{frame:i,still:true,flip});
-    el.onclick=()=>{playing(false);phase=[.05,.45,clip.id.endsWith('.jump') ? .9 : .68][i];paint()};$('strip').append(el);
+    el.onclick=()=>{playing(false);phase=[.05,.45,clip.id.endsWith('.jump') ? .9 : clip.base ? .95 : .68][i];paint()};$('strip').append(el);
   }
 }
 function who(c){return {boy:'男生',girl:'女生',pair:'双人'}[c.id.split('.')[0]]}
@@ -100,7 +100,7 @@ function save(multi){
   const filename=clip.id+(multi?'-strip':'-'+(frame+1))+'.png';
   const c=document.createElement('canvas');c.width=640*(multi?3:1);c.height=512;
   const ctx=c.getContext('2d');
-  for(let j=0;j<(multi?3:1);j++)cast.draw(ctx,clip.id,phase,320+j*640,480,430,{frame:multi?j:frame,still:true,flip});
+  for(let j=0;j<(multi?3:1);j++)cast.draw(ctx,clip.id,phase,320+j*640,480,430,{frame:multi?j:clip.base?undefined:frame,still:true,flip});
   c.toBlob(blob=>{
     const el=document.createElement('a');el.href=URL.createObjectURL(blob);el.download=filename;el.click();setTimeout(()=>URL.revokeObjectURL(el.href),8000);
   });
@@ -108,7 +108,7 @@ function save(multi){
 async function init(){
   all=(await cast.load()).sort((a,b)=>a.id.split('.')[0]===b.id.split('.')[0]?0:['pair','boy','girl'].indexOf(a.id.split('.')[0])-['pair','boy','girl'].indexOf(b.id.split('.')[0]));
   window.Y2K?.tint();
-  $('total').textContent=all.length+' 组动作　·　'+all.length*3+' 张原画';
+  $('total').textContent=all.length+' 组动作　·　'+all.filter(c=>!c.base).length*3+' 张原画';
   paintSky();grid();requestAnimationFrame(tick);
   document.querySelectorAll('[data-role]').forEach(el=>el.onclick=()=>{
     document.querySelector('nav .on').classList.remove('on');el.classList.add('on');role=el.dataset.role;grid();

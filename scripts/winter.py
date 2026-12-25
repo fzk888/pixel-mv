@@ -14,39 +14,39 @@ SIZES = {
     "highfive": "中景", "lights": "远景", "bench": "中景", "finale": "远景",
 }
 THEMES = [
-    (r"车票|检票|票根|门票|ticket", "ticket burst carriage"),
+    (r"车票|检票|票根|门票|(?<![a-z])ticket(?![a-z])", "ticket"),
     (r"滑雪|雪板|雪场|skiing", "ski game snowball"),
     (r"水晶球|雪球灯|礼物|纪念|珍藏|回忆|gift", "globe together fair"),
     (r"长椅|相拥|拥抱|依靠|拥着|依偎|hug", "bench lights together"),
-    (r"抵达|终点|最后一站|到站|归途|回家", "finale burst carriage"),
+    (r"抵达|终点|最后一站|到站|归途|回家", "city sunset"),
     (r"闯关|游戏|game", "game snowball"),
     (r"雪球|雪人|雪仗|堆雪", "snowball together look"),
-    (r"雪花|下雪|初雪|冬天|冬日|白雪|winter|snow", "snowball city scroll together"),
-    (r"缆车|索道|吊厢", "cable scroll"),
-    (r"车窗|窗上|雾气|透明|擦去|玻璃|window", "dissolve ripple carriage"),
-    (r"车厢|靠窗|座位", "carriage scroll"),
-    (r"车站|站台|等车|等你|等待|station", "wait burst city"),
-    (r"火车|列车|铁轨|地铁|出发|train", "burst scroll carriage city"),
-    (r"地图|路线|坐标|导航|距离|远方|map", "map count scroll"),
-    (r"公里|千米|路程|多远|kilometres?|kilometers?|km", "count map scroll"),
-    (r"emo", "emo rain sad wait"),
-    (r"孤单|难过|眼泪|失去|分开|再见|孤独|寂寞|伤心|失落|alone", "sad wait rain"),
-    (r"下雨|阴天|雨中|乌云|rain", "rain sad wait"),
+    (r"雪花|下雪|初雪|冬天|冬日|白雪|winter|snow", "snowball city together"),
+    (r"缆车|索道|吊厢", "cable"),
+    (r"窗上|雾气|透明|擦去|玻璃|window", "dissolve ripple"),
+    (r"车厢|车窗|列车座位", "carriage scroll"),
+    (r"车站|站台|等车|(?<![a-z])station(?![a-z])", "wait burst city"),
+    (r"火车|列车|铁轨|地铁|(?<![a-z])train(?![a-z])", "burst scroll carriage city"),
+    (r"地图|路线|坐标|导航|距离|远方|map", "map count"),
+    (r"公里|千米|路程|多远|kilometres?|kilometers?|km", "count map"),
+    (r"emo", "emo rain sad"),
+    (r"孤单|难过|眼泪|失去|分开|再见|孤独|寂寞|伤心|失落|alone", "sad rain"),
+    (r"下雨|阴天|雨中|乌云|(?<![a-z])rain(?![a-z])", "rain sad"),
     (r"纸飞机|飞机|写信|寄给|思念|想念|想你|letter", "plane message phone"),
     (r"手机|电话|短信|消息|来电|phone", "phone message gaze"),
     (r"回头|转身|遇见|相遇|见到|转角|遇到", "turn gaze smile"),
     (r"眼神|对视|看着|眼睛|目光|看见|凝望|凝视", "gaze smile look ripple"),
-    (r"世界|街道|城市|街角|city", "city burst scroll"),
+    (r"世界|街道|城市|街角|city", "city"),
     (r"日落|晚霞|黄昏|夕阳|落日|sunset", "sunset offer run"),
-    (r"放手|松开|错过|离开|告别|失恋", "sad wait rain"),
+    (r"放手|松开|错过|离开|告别|失恋", "sad rain"),
     (r"伸手|邀请|牵着|牵起|牵手|拉手|手心|双手|握紧|hands?", "offer catch run"),
-    (r"跑向|奔跑|奔赴|奔向|追赶|去找你|run", "run city scroll"),
+    (r"跑向|奔跑|奔赴|奔向|追赶|去找你|run", "run city"),
     (r"\bmy you\b|\bwith you\b|相恋|恋爱|在一起", "together snowball highfive cocoa"),
     (r"心动|喜欢|爱你|心跳|比心|love", "look smile together"),
     (r"害羞|笑容|微笑|笑脸|smile", "smile gaze look"),
     (r"约定|拉钩|相伴|一起|陪你|永远|together", "together catch highfive"),
-    (r"雪山|山川|山顶|远山|山峰|山脉|mountain", "scroll cable stream"),
-    (r"河流|溪流|河水|湖面|大河|river", "stream carriage scroll"),
+    (r"雪山|山川|山顶|远山|山峰|山脉|mountain", "stream"),
+    (r"河流|溪流|河水|湖面|大河|river", "stream"),
     (r"游乐园|乐园|摩天轮|游乐场|公园|park", "park fair highfive lights"),
     (r"旋转木马|木马|旋转|carousel", "fair park"),
     (r"可可|咖啡|热饮|奶茶|暖手|暖和|cocoa|coffee", "cocoa turn smile"),
@@ -54,7 +54,7 @@ THEMES = [
     (r"时光|时间|光阴|岁月|时钟|秒针|钟声|\btime\b", "clock bench globe finale"),
     (r"灯火|烟花|焰火|灯光|星光|夜空|夜晚|fireworks?", "lights park cable"),
 ]
-INTERLUDES = "city ticket burst plane phone message game ski scroll stream dissolve carriage cable sunset wait globe bench".split()
+INTERLUDES = "city stream gaze turn clock".split()
 HERO = set("sunset burst together cable park lights finale bench globe ski snowball".split())
 WORDS = {"emo"}
 TRANSITIONS = {"turn": "cloud", "ripple": "spark", "scroll": "petal", "bench": "lantern", "fair": "lantern"}
@@ -64,7 +64,7 @@ def props(cues):
     text = " ".join(c["text"] for c in cues)
     distance = re.search(r"(?<![.\d])(\d{1,3})\s*(?:公里|千米|km)", text, re.I)
     return {
-        "station": "雪站",
+        "station": "雪站" if re.search(r"站台|车站|列车|火车|(?<![a-z])station(?![a-z])|(?<![a-z])train(?![a-z])", text, re.I) else "",
         "distanceKm": int(distance[1]) if distance else None,
         "message": "下雪啦！" if re.search("雪|snow", text, re.I) else "在吗？",
     }
@@ -72,8 +72,8 @@ def props(cues):
 
 # Before a lyric lands, show its setup instead of spoiling the payoff.
 LEAD = {
-    "burst": ["ticket"], "count": ["map"],
-    "emo": ["wait", "sad", "rain"], "sad": ["wait", "rain"],
+    "burst": ["city"], "count": ["map"],
+    "emo": ["sad", "rain"], "sad": ["rain"],
     "gaze": ["turn", "message"], "park": ["cable"],
     "lights": ["park"], "cocoa": ["turn"], "dissolve": ["city"],
 }

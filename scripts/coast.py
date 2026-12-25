@@ -5,7 +5,7 @@ SCENES = {
     "sea": ("远景", 0), "rules": ("特写", 11), "outside": ("中景", 2),
     "notice": ("近景", 1, 3, 9), "wave": ("全景", 2, 3, 8),
     "dune": ("远景", 4), "shower": ("远景", 5), "ripples": ("特写", 6),
-    "ticket": ("特写", 11, 7), "train": ("全景", 7), "clock": ("特写", 7),
+    "ticket": ("特写", 11, 7), "train": ("全景", 7), "clock": ("特写", 11),
     "meet": ("全景", 3, 2), "daisy": ("中景", 8, 3), "blush": ("近景", 8, 9),
     "soda": ("特写", 9), "selfie": ("中景", 12, 3, 8, 14),
     "thread": ("特写", 11), "memo": ("中景", 10, 11), "hands": ("近景", 3, 12, 14),
@@ -22,7 +22,7 @@ SCENES = {
 THEMES = [
     ("沙漠|沙丘|荒漠|desert", "dune shower"),
     ("雨来|雨后|雨過|雨过", "shower ripples"),
-    ("撑伞|雨伞|下雨|雨天|雨|rain", "rain ripples"),
+    ("撑伞|雨伞|下雨|雨天|雨|(?<![a-z])rain(?![a-z])", "rain ripples"),
     ("烟雾|雾|霧|灯塔|迷茫|fog", "fog sea"),
     ("屋顶|天台|夕阳|日落|星空|sunset", "roof sea"),
     ("海边|海风|海岸|大海|海|浪花|ocean|sea", "sea breath fog"),
@@ -36,9 +36,10 @@ THEMES = [
     ("气味|花香|香气|味道|清香", "scent breath"),
     ("花瓣|风吹|飘散|吹散", "spread breath"),
     ("开花|绽放|花|flower", "bloom daisy spread"),
-    ("车票|车站|站台|电车|火车|列车|train", "train ticket clock"),
-    ("时间|时钟|钟声|延误|迟到|等待|等到(?!雨)|clock|time", "clock train"),
-    ("旅行|远方|地图|路线|出发|旅程|travel", "route ticket train"),
+    ("车票|票根|检票|(?<![a-z])ticket(?![a-z])", "ticket"),
+    ("车站|站台|电车|火车|列车|(?<![a-z])train(?![a-z])|(?<![a-z])station(?![a-z])", "train clock"),
+    ("时间|时钟|钟声|延误|迟到|等待|等到(?!雨)|clock|time", "clock"),
+    ("旅行|远方|地图|路线|出发|旅程|travel", "route"),
     ("合照|合影|自拍|拍照|selfie", "selfie memo"),
     ("相片|照片|回忆|记忆|从前|photo", "memo thought selfie"),
     ("汽水|冰块|夏天|夏日|咖啡|碰杯|summer", "soda wave sea"),
@@ -61,7 +62,7 @@ THEMES = [
 ]
 HERO = {"sea", "roof", "hug", "rush", "daisy", "rain", "selfie"}
 INTERLUDES = [
-    "sea ticket train wave meet soda route notice".split(),
-    "bloom selfie tape phones bars memo daisy rush".split(),
-    "spread thought rain roof fog hands hug sea".split(),
+    "sea breath notice wave spread outside thought".split(),
+    "sea notice breath spread thought outside wave".split(),
+    "spread thought notice roof wave breath sea".split(),
 ]

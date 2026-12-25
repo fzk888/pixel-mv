@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>版本对照 · Pixel MV</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:4vw;background:#111523;color:#faf7ef;font:15px/1.5 system-ui;max-width:1800px}
+h1{font-size:22px;margin:0 0 20px}nav,footer,section{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+button{font:inherit;color:inherit;background:#252f48;border:0;border-radius:7px;padding:7px 14px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#a6efdd;color:#142037}button:disabled{opacity:.5}input{flex:1;accent-color:#a6efdd}
+output{font-variant-numeric:tabular-nums}section{margin:18px 0;gap:16px;align-items:flex-start}figure{margin:0;min-width:0;position:relative;flex:1 1 min(380px,100%)}
+video,img{width:100%;display:block}video{aspect-ratio:16/9}figcaption{color:#bed2e4;font-size:13px;margin-top:6px;overflow-wrap:anywhere}
+#covers figure{flex:0 1 180px}#videos.grid figure:after{content:"";position:absolute;pointer-events:none;top:0;width:100%;aspect-ratio:16/9;background:linear-gradient(#fff6 1px,transparent 1px) 0 0/100% 5%}
+#status{color:#ffcd83}#videos:empty,#videos:empty+footer,nav:has(+ #videos:empty){display:none}
+</style>
+<h1>版本对照</h1>
+<nav><button id="all">全片</button><!--ranges--></nav>
+<section id="videos"><!--videos--></section>
+<footer><button id="play">播放</button><button id="slow">半速</button><button id="grid">占高线 5%</button>
+<input aria-label="播放位置" type="range" step=".001" min="0" value="0"><output></output></footer>
+<p id="status" role="status"></p>
+<section id="covers"><!--covers--></section>
+<script>
+const $=s=>document.querySelector(s), videos=[...document.querySelectorAll('video')], main=videos.at(-1);
+if(main){
+  main.muted=false;
+  const seek=$('input'),play=$('#play'),buttons=[...document.querySelectorAll('nav button')];
+  let start=0,end=0,limit=0,playing=false;
+  function position(t){
+    seek.value=t;
+    $('output').textContent=t.toFixed(2)+' s';
+  }
+  function jump(t){for(const v of videos)v.currentTime=t;position(t)}
+  function pause(){playing=false;for(const v of videos)v.pause();play.textContent='播放'}
+  async function run(){
+    playing=true;play.textContent='暂停';
+    try{await Promise.all(videos.map(v=>v.play()))}
+    catch(e){if(e.name!=='AbortError'){pause();$('#status').textContent=e.message}}
+  }
+  function select(btn){
+    start=Number(btn.dataset.start||0);end=Number(btn.dataset.end||limit);
+    for(const b of buttons)b.setAttribute('aria-pressed',b===btn);
+  }
+  function tick(){
+    if(playing){
+      const t=main.currentTime;
+      if(t>=end || videos.some(v=>v.ended)){jump(start);run()}
+      else {
+        position(t);
+        for(const v of videos)if(v!==main&&!v.seeking&&!main.seeking&&Math.abs(v.currentTime-t)>.055)v.currentTime=t;
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  for(const b of [...buttons,play,seek])b.disabled=true;
+  Promise.all(videos.map(v=>new Promise((resolve,reject)=>{
+    if(v.error)reject();else if(v.readyState)resolve();
+    else {v.onloadedmetadata=resolve;v.onerror=reject}
+  }))).then(()=>{
+    limit=Math.min(...videos.map(v=>v.duration));seek.max=limit;
+    if(videos.some(v=>v.duration>limit+.04))$('#status').textContent='仅循环共同片长 '+limit.toFixed(2)+' 秒';
+    for(const b of buttons){
+      b.disabled=Number(b.dataset.end||0)>limit+.001;
+      if(b.disabled)b.title='超出共同片长';
+      b.onclick=()=>{select(b);jump(start);run()};
+    }
+    play.disabled=seek.disabled=false;
+    select($('#all'));position(0);
+    play.onclick=()=>playing?pause():run();
+    seek.oninput=()=>{pause();select($('#all'));jump(+seek.value)};
+    $('#slow').onclick=()=>{
+      const half=main.playbackRate===1;
+      for(const v of videos)v.playbackRate=half ? .5 : 1;
+      $('#slow').setAttribute('aria-pressed',half);
+    };
+    $('#grid').onclick=()=>$('#grid').setAttribute('aria-pressed',$('#videos').classList.toggle('grid'));
+    tick();
+  }).catch(()=>$('#status').textContent='视频读取失败，请检查文件路径和编码。');
+}
+</script></html>

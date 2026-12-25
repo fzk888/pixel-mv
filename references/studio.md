@@ -1,4 +1,4 @@
-# Pixel MV 2.5 运行手册
+# Pixel MV 2.6 运行手册
 
 新歌先选画风，再选节奏。[冬日晴空](winter.md)介绍雪景、冬装图鉴、道具跟随和手机封面。本文以经典包为例。海风版、同曲保留切点换装、竖屏封面及音轨核验见[美术与发布手册](art-direction.md)。
 
@@ -62,7 +62,7 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 | pair | bouquet 送花、selfie 合影、tissue 递纸巾、hug 拥抱、hands 牵手、part 松手、rush 牵手跑、five 击掌、umbrella 共伞、argue 争吵、sorry 道歉、stars 搭肩看星 |
 | boy 或 girl | walk 走、run 跑、jump 跳、wave 挥手、reach 挽留、cry 抹泪、call 接电话、sing 演唱、listen 戴耳机、shy 害羞、alone 抱膝、letter 读信 |
 
-经典包共 48 组。原始角色由 AI 辅助绘制，新增 12 组按原版整姿制作表情和手势，保留透明通道。新相遇可用 boy.spark，心动用 boy.heart，双人相视用 pair.blush，独处失落仍用 boy.alone。核对关键帧里眉眼和动作是否符合歌词，避免连续使用委屈眉。新增动作只在经典包提供，海风和 Y2K 使用自己的动作表。每组 3 张关键帧，适合短镜头。检查头身比例、配饰和手持道具是否连贯。分镜初选会按句中的「她」「女生」「女孩」选择女主，缺少主语时单人动作默认男主，需结合上下文复核。图鉴模板位于 assets/cast.html，原画和清单位于 assets/motion。
+经典包共 53 组，包含 48 组整姿原画和 [5 组代码表演](performance.md#动作先有来有回)。原始角色由 AI 辅助绘制，新增 12 组按原版整姿制作表情和手势，保留透明通道。新相遇可用 boy.spark，心动用 boy.heart，双人相视用 pair.blush，独处失落仍用 boy.alone。核对关键帧里眉眼和动作是否符合歌词，避免连续使用委屈眉。新增动作只在经典包提供，海风和 Y2K 使用自己的动作表。整姿原画每组 3 张关键帧，适合短镜头。检查头身比例、配饰和手持道具是否连贯。分镜初选会按句中的「她」「女生」「女孩」选择女主，缺少主语时单人动作默认男主，需结合上下文复核。图鉴模板位于 assets/cast.html，原画和清单位于 assets/motion。
 
 <a id="actions"></a>
 ## 内置动作与扩展
@@ -101,7 +101,7 @@ customActions.post = ({g, u, sprite, glow, box}) => {
 };
 ```
 
-画布为 960×540，最近邻输出 1920×1080。回调还包含镜头 s、全曲秒 t、镜内秒 elapsed、拍点脉冲 beat、音量 energy、图片 images、actor、star、heart。按时间计算所有位置，避免依赖帧累积。自定义动作负责背景之上的表演；完全自绘可直接覆盖画布并另设自绘背景。只复制项目所需代码时保留 [底层接口](../assets/pixel-mv.js)。
+2.6 工程沿用 960×540 逻辑坐标。默认 1080p 导出在 1920×1080 主画布绘制场景、转场、字幕和反馈。自带低分辨率画层保留原像素颗粒。预览地址加 ?studio2x=1 可检查高清画布。回调还包含镜头 s、全曲秒 t、镜内秒 elapsed、拍点脉冲 beat、音量 energy、图片 images、actor、star、heart。按时间计算所有位置，避免依赖帧累积。自定义动作负责背景之上的表演；完全自绘可直接覆盖画布并另设自绘背景。只复制项目所需代码时保留 [底层接口](../assets/pixel-mv.js)。
 
 ## 样片、复查与成片
 

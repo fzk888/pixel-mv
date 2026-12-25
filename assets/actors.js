@@ -98,7 +98,9 @@ function separate(img,rows){
 }
 async function load(ids){
   const rows=await catalog;
-  const sheets=new Set(rows.filter(r=>!ids||ids.includes(r.id)).map(r=>r.sheet));
+  const extras = window.PixelGestures?.clips || [];
+  const active = extras.filter(c => !ids || ids.includes(c.id));
+  const sheets=new Set(rows.filter(r=>!ids||ids.includes(r.id)||active.some(c=>c.base===r.id)).map(r=>r.sheet));
   await Promise.all([...sheets].map(i=>{
     if(!cache.has(i)){
       const img=new Image();img.src=data?data.sheets[i]:'motion/'+i+'.png';
@@ -106,7 +108,11 @@ async function load(ids){
     }
     return cache.get(i);
   }));
-  return rows;
+  for(const c of active){
+    const base=clips.get(c.base);
+    clips.set(c.id,{...c,height:base.height,width:base.width,frames:base.frames});
+  }
+  return rows.concat(extras);
 }
 function at(id,u){
   const type=id.split('.')[1];
@@ -117,7 +123,15 @@ function at(id,u){
 }
 function draw(g,id,phase,x,ground,height,options={}){
   const c=clips.get(id);if(!c)throw Error('Missing motion '+id);
-  const u=Math.max(0,Math.min(1,phase)),i=options.frame??at(id,u),f=c.frames[i];
+  const u=Math.max(0,Math.min(1,phase)),i=options.frame??at(id,u);
+  if(c.base){
+    g.save();g.translate(Math.round(x),Math.round(ground));
+    if(options.flip)g.scale(-1,1);
+    try { PixelGestures.draw(g,c,options.frame==null?u:[.05,.45,.95][i],height); }
+    finally { g.restore(); }
+    return i;
+  }
+  const f=c.frames[i];
   const ratio=height/c.height;
   let lift=0;
   if(!options.still){
@@ -127,7 +141,9 @@ function draw(g,id,phase,x,ground,height,options={}){
   const w=Math.round(f.w*ratio),h=Math.round(f.h*ratio);
   g.save();g.translate(Math.round(x),Math.round(ground-height*lift));
   if(options.flip)g.scale(-1,1);
-  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  const m=g.getTransform();
+  g.imageSmoothingEnabled=ratio*Math.hypot(m.a,m.b)<1;
+  g.imageSmoothingQuality='high';
   g.drawImage(c.board,f.x,f.y,f.w,f.h,-Math.round(f.anchor*ratio),-h,w,h);
   g.restore();
   return i;

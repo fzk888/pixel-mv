@@ -15,7 +15,7 @@ THEMES = [
     (r"听歌|请你听|听见|听到|声音|旋律|音乐|music|listen|sound", "stereo listen phones cans"),
     (r"消息|手机|来电|短信|电话|想你|想念|思念|miss|phone|text", "message phones"),
     (r"城市|这座城|街景|灯火|city|town", "city sunset board"),
-    (r"列车|日落|黄昏|晚霞|夕阳|落日|sunset|train", "sunset city skyline"),
+    (r"列车|日落|黄昏|晚霞|夕阳|落日|sunset|(?<![a-z])train(?![a-z])", "sunset city skyline"),
     (r"天台|夜空|星光|月亮|烟花|星星|星空|night|moon|sky", "skyline embrace"),
     (r"滑板|穿过|街头|飞驰|出发|奔跑|skate|street", "board crossing"),
     (r"再见你|见你|再见面", "photobooth soda message"),
@@ -33,6 +33,6 @@ THEMES = [
     (r"相爱|爱你|爱着|永远|约定|决定|陪伴|love|decision|forever", "embrace snap skyline pose"),
 ]
 # Avoid inventing romance for lines with no concrete match.
-INTERLUDES = ["phones", "sunset", "board", "cans", "arcade", "photobooth"]
+INTERLUDES = ["phones", "sunset", "groove", "cans", "listen", "board"]
 HERO = {"city", "babe", "stereo", "embrace", "skyline", "pose", "snap"}
 WORDS = {"babe", "city", "stereo"}

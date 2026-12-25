@@ -1,6 +1,8 @@
 // All choreography is evaluated from song time. Seeking needs no cached frames.
 (() => {
   const canvas = document.querySelector('#video'), W = canvas.width, H = canvas.height;
+  const density=new URLSearchParams(location.search).get('studio2x')==='1'?2:1;
+  canvas.width=W*density;canvas.height=H*density;
   const images = {}, PI = Math.PI, sin = Math.sin, cos = Math.cos, round = Math.round;
   const clamp = x => Math.max(0, Math.min(1, x)), ease = x => clamp(x)**2*(3-2*clamp(x));
   const random = n => ((Math.sin(n*311.7+97.1)*43758.5453)%1+1)%1;
@@ -140,13 +142,14 @@
       for(let i=0;i<34;i++)box(px+i*6,26+(1080-px)*.22-i*1.32,7,5-i*.13,'#fff4ab');
       star(px,26+(1080-px)*.22,13);
     }
-    const base=452, w=402*z*(1+.06*q);
+    PixelStage.depth(g,s,u,t,images,false);
+    const base=s.ground??452, w=402*z*(1+.06*q);
     if(window.customActions[a]) window.customActions[a]({g,s,u,t,elapsed,sprite,actor,star,heart,glow,box,beat,energy,bands,images});
     else if(PixelCast.clips.has(a)){
       const c=PixelCast.clips.get(a), moving=/\.(walk|run|rush)$/.test(a);
       const cycles=Math.max(1,round((s.end-s.start)/c.seconds));
       const limit=film.title && s.start<film.titleDuration?302:398;
-      const h=Math.min(limit/(a.endsWith('.jump')?1.19:moving?1.03:1),355*z*(1+.04*q));
+      const h=Math.min(Math.min(base-10,limit)/(a.endsWith('.jump')?1.19:moving?1.03:1),s.castHeight ? s.castHeight*H : 355*z*(1+.04*q));
       const margin=c.width*h/c.height/2+10;
       const dx=moving?(s.flip?-1:1)*(u-.5)*230:0;
       const cx=Math.max(margin,Math.min(W-margin,x+dx));
@@ -198,7 +201,7 @@
         const f=ease(u*2-.35*k), px=x+(k-1)*202*(1-f), py=99+f*219;
         g.save();g.translate(px,py);g.scale(1-.84*f,1-.84*f);
         border(-83,-58,166,144,'#fff2d8');
-        sprite(['river-park','station','winter-cafe'][(v+k)%3],0,6,148,0,0,1,108);
+        sprite(['river-park','rooftops','winter-cafe'][(v+k)%3],0,6,148,0,0,1,108);
         g.restore();
       }
       border(x-89,293,178,121,'#be435f');
@@ -230,7 +233,9 @@
       actor('alone',x,base,290*z);
     } else if(frames[a]) {
       const k = ['girl','boy','candle'].includes(a)?.75:a==='reach'?.68:a==='detail'?.85:1;
-      const y=actor(a,x,base+(a==='detail'?44:0),w*k);
+      const actorWidth=s.castHeight && ['boy','girl','alone'].includes(a)
+        ? s.castHeight*H*images[a].width/(frames[a]*images[a].height) : w*k;
+      const y=actor(a,x,base+(a==='detail'?44:0),actorWidth);
       if(a==='reach') {
         const f=ease((u-.25)*1.5);sprite('drop',x-w*.061,y-w*.067+f*w*.36,17+6*f);
       }
@@ -242,7 +247,7 @@
           box(3,5,12,6,'#ff3344');box(5,3,6,12,'#ff3344');g.restore();}
       }
       if(a==='alone') {
-        g.strokeStyle='#ffe6ad';g.lineWidth=4;g.beginPath();g.ellipse(x+w*.34,base-10,37,11,0,0,u*PI*2);g.stroke();
+        g.strokeStyle='#ffe6ad';g.lineWidth=4;g.beginPath();g.ellipse(x+actorWidth*.34,base-10,37,11,0,0,u*PI*2);g.stroke();
       }
       if(a==='camera'&&u>.57&&u<.65) box(0,0,W,H,'rgba(255,250,222,'+(.65-u)*10+')');
       if(a==='snow') {
@@ -273,7 +278,7 @@
       if(!photo)g.save(),g.translate(px,py),g.rotate(-.16+.23*u),g.translate(-px,-py);
       const width=photo?490:510*z;
       border(px-width/2,py-width*.268,width,width*.536, '#472144');
-      sprite(['river-park','windy-terrace','station'][v%3],px,py,width,0,0,1,width*.536);
+      sprite(['river-park','windy-terrace','balcony-close'][v%3],px,py,width,0,0,1,width*.536);
       actor(['part','music','leaf'][v%3],px,py+width*.235,width*.5);
       if(photo) {
         g.fillStyle='rgba(255,229,148,'+(.18+.07*sin(t*22))+')';g.beginPath();g.moveTo(239,395);
@@ -367,6 +372,7 @@
       for(let j=0;j<11;j++)sprite('token',(random(j)*1050+t*55)%1050-48,
         (random(j+24)*620+t*(60+j*4))%620-50,46+j*3,t*1.5+j);
     }
+    PixelStage.depth(g,s,u,t,images,true);
     if(s.foreground)sprite(s.foreground,480+(camera-.5)*87,270,1060,0,0,1,560);
     if(t<film.titleDuration && film.title) {
       box(0,0,W,H,'rgba(21,10,54,'+.34*clamp((film.titleDuration-t)*3)+')');
@@ -378,18 +384,20 @@
     if(type==='cut')return undefined;
     return (g,old,next,p)=>{
       const r=ease(p);
+      g.scale(density,density);
+      const frame=(image,x=0)=>g.drawImage(image,x,0,W,H);
       if(type==='cloud'){
-        g.drawImage(old,0,0);g.globalAlpha=r;g.drawImage(next,0,0);return;
+        frame(old);g.globalAlpha=r;frame(next);return;
       }
       if(type==='shutter') {
-        g.drawImage(p<.35?old:next,0,0);
+        frame(p<.35?old:next);
         g.fillStyle='rgba(255,253,227,'+sin(PI*p)+')';
         g.fillRect(0,0,W,H);return;
       }
       if(type==='whip') {
-        const dx=round(W*r);g.drawImage(old,-dx,0);g.drawImage(next,W-dx,0);return;
+        const dx=round(W*r);frame(old,-dx);frame(next,W-dx);return;
       }
-      g.drawImage(old,0,0);g.beginPath();
+      frame(old);g.beginPath();
       if(type==='iris')g.arc(480,270,560*r,0,2*PI);
       else if(type==='spark')g.arc(480,282,650*p,0,2*PI);
       else if(type==='lantern')for(let j=0;j<30;j++)g.rect(j*32,H-(p*805-178*random(j)),32,850);
@@ -400,7 +408,7 @@
       else if(type==='tiles')for(let i=0;i<16;i++)for(let j=0;j<9;j++){
         const k=30*clamp(2*r-(i+j)/23);g.rect(i*60+30-k,j*60+30-k,2*k,2*k);
       } else throw Error('Unknown transition: '+type);
-      g.clip();g.drawImage(next,0,0);
+      g.clip();frame(next);
     };
   }
   // Portrait art is composed from the original plate and a complete pose.
@@ -425,10 +433,10 @@
     shade.addColorStop(.45,'#fceab600');
     shade.addColorStop(1,'#24233466');
     g.fillStyle=shade;g.fillRect(0,0,1080,1440);
-    const ratio=Math.min(798/pose.h,992/pose.w);
+    const ratio=clip.base ? Math.min(798/clip.height,992/clip.width) : Math.min(798/pose.h,992/pose.w);
     const base=1262;
     g.fillStyle='#20243955';g.beginPath();g.ellipse(540,base,pose.w*ratio*.48,31,0,0,PI*2);g.fill();
-    PixelCast.draw(g,action,0,540+(pose.anchor-pose.w/2)*ratio,base,clip.height*ratio,{frame,still:true});
+    PixelCast.draw(g,action,0,clip.base?540:540+(pose.anchor-pose.w/2)*ratio,base,clip.height*ratio,{frame,still:true});
     g.save();
     const zoom=coast?1.61:1.06;
     g.translate(540,235);g.scale(zoom,zoom);
@@ -454,13 +462,22 @@
       const img=images[id]=new Image();img.src=path;
       try{await img.decode();}catch{throw Error('Missing image '+path);}
     }));
-    const shots=film.shots.map(s=>({...s,draw:(g,u,e,t)=>draw(g,s,u,e,t),
+    const shots=film.shots.map(s=>({...s,draw:(g,u,e,t)=>{
+      g.save();g.scale(density,density);
+      draw(g,s,u,e,t);
+      PixelStage.events(g,s.events,t);
+      g.restore();
+    },
       enter:transition(s.transition),blend:Math.min(.34,(s.end-s.start)*.3)}));
+    function scaledTitle(g,t){
+      g.save();g.scale(density,density);
+      title(g,film.title,t,film.titleDuration,true);g.restore();
+    }
     let opening;
     const paint=PixelMV.create(canvas,{duration:film.duration,shots,cues:film.cues,
       caption:(g,cue,t,w,h)=>{
         if(film.style==='coast' && film.title && t<film.titleDuration)
-          title(g,film.title,t,film.titleDuration,true);
+          scaledTitle(g,t);
         // Composite the opening before captions so the current lyric never jumps back.
         if(opening){
           const left=film.duration-t, span=Math.min(.4,film.duration*.18);
@@ -474,11 +491,11 @@
       }});
     if(film.visualLoop && shots.at(-1).action!=='rewind'){
       const first=document.createElement('canvas');
-      first.width=W;first.height=H;
+      first.width=canvas.width;first.height=canvas.height;
       const ctx=first.getContext('2d');ctx.imageSmoothingEnabled=false;
       shots[0].draw(ctx,0,0,0);
       if(film.style==='coast' && film.title && film.titleDuration)
-        title(ctx,film.title,0,film.titleDuration,true);
+        scaledTitle(ctx,0);
       opening=first;
     }
     render=paint;

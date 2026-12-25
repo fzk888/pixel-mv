@@ -14,6 +14,8 @@ def build(output, style="classic"):
         raw = (motion/f"{i}.png").read_bytes()
         sheets[i] = "data:image/png;base64,"+base64.b64encode(raw).decode("ascii")
     script = (src/"actors.js").read_text(encoding="utf-8")
+    if style == "classic":
+        script = (src/"gestures.js").read_text(encoding="utf-8") + "\n" + script
     if style == "winter":
         script += "\n" + (src/"winter-cast.js").read_text(encoding="utf-8")
     elif style == "y2k":

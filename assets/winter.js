@@ -893,8 +893,7 @@
       sky(0, u * 62, 375, 54, 32);
       peaks(0, 80 * u, 164, 1.09);
       skyline(115 * u, 230);
-      rail(210, 130 * u);
-      train(189 + 378 * u, 207, 0.69);
+      forest(130 * u, 215, 0, 0.78);
       drift(214, 0, 48 * u);
       E(112, 219, 75, 5, '#6db0cb91');
       E(397, 220, 59, 5, '#6db0cb91');
@@ -956,7 +955,7 @@
         B(-141, -65, 284, 7, snow);
         L(white, 9, -93, 31, -93, -29);
         L(white, 9, -114, -7, -93, -30, -72, -7);
-        txt(config.station || '下一站', 33, -25, 24, snow, null);
+        txt(config.station || '前方', 33, -25, 24, snow, null);
         const km = config.distanceKm;
         txt(
           km == null ? '? km' : Math.ceil(km * (1 - 0.2 * u)) + ' km',
@@ -969,7 +968,7 @@
           3,
         );
       });
-      train(60 + 444 * u, 277, 1.04);
+      drift(241, 0, 89 * u);
       flakes(62, 229);
     },
     ticket() {
@@ -1015,7 +1014,7 @@
     clock() {
       sky(0, 34 * u);
       skyline(74 * u, 196);
-      train(81 + 374 * u, 230, 0.83);
+      drift(205, 0, 73 * u);
       at(240, 116, 1 + 0.13 * u, () => {
         B(-129, -142, 258, 48, navy);
         E(0, 0, 101, 101, navy);
@@ -1068,7 +1067,10 @@
     },
     sad() {
       at(-119 - 46 * u, -54 - 14 * u, 1.47 + 0.16 * u, () => {
-        halt(2);
+        sky(3, 2, 119, 68, 31);
+        skyline(24 * u, 151, 3);
+        drift(167, 3);
+        fence(148, 23 * u, 3);
         actor('boy.alone', step3(u, 0.29, 0.8), 218, 174, 119);
         breath(244, 105);
         flakes(56, 27);
@@ -1188,7 +1190,7 @@
       houses(246 * u, 213);
       drift(211);
       lamp(393 - u * 286, 215, 1.37);
-      train(190 + 356 * u, 254, 1.54);
+      tree(511 - u * 164, 268, 1.44);
       flakes(49, 154);
     },
     dissolve() {
@@ -1597,6 +1599,7 @@
             for (let i = -250; i < 249; i += 7) B(i, 1, 1, 17, navy);
             B(-250, 0, 510, 3, white);
             B(-250, 16, 510, 3, white);
+            if (!shot.train && !/列车|火车|地铁|train/i.test(shot.keyword)) return;
             for (let j = 0; j < 6; j++) {
               let X = 68 + 269 * u - j * 90;
               B(X - 87, 0, 85, 19, navy);
@@ -1725,8 +1728,7 @@
       fire(115, 57, 61, 0.34, red);
       fire(392, 68, 67, 0.04, gold);
       fire(215, 38, 39, 0.61, mint);
-      rail(200, u * 107, 2);
-      train(-128 + 773 * u, 196, 0.63);
+      drift(222, 2, u * 107);
       forest(156 * u, 287, 2, 0.96);
 
       if (u > 0.58) {
@@ -1863,8 +1865,10 @@
       } else {
         sky(0, 0, 290, 94, 20);
         peaks(0, 74, 152, 1.28);
-        rail(168, 42);
-        train(248, 164, 0.78);
+        if (place === 'station') {
+          rail(168, 42);
+          train(248, 164, 0.78);
+        } else forest(42, 181, 0, 0.72);
       }
       drift(173, night ? 2 : 0, 31);
     });

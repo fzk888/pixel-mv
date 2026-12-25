@@ -10,22 +10,22 @@ import winter
 
 # Action -> sets with compatible perspective and floor, available framing.
 SETS = {
-    "phone": "radio-room train-cabin rain-window",
+    "phone": "radio-room rain-window",
     "battery": "game-town radio-room city-balcony",
-    "pin": "travel-map map game-path",
+    "pin": "map game-path",
     "erase": "photo-table film-collage gallery-hall",
     "counter": "clockwork-observatory game-town radio-room",
     "aurora": "aurora-rooftop ice-lake windy-terrace hilltop-ending",
-    "hug": "golden-bridge river-park candle-plaza rain-street game-town",
-    "part": "station rain-street golden-bridge river-park mountain-bridge",
-    "detail": "station rain-city-side storm ice-lake windy-terrace",
-    "reach": "rain-street station hilltop-ending rain-city-side windy-terrace",
-    "alone": "storm station river-park hilltop-ending game-town",
-    "boy": "rain-city-side balcony-close game-town bus-interior golden-bridge",
-    "girl": "balcony-close hilltop-ending gallery-hall station river-park",
+    "hug": "golden-bridge river-park candle-plaza rain-city-side game-town",
+    "part": "rain-city-side golden-bridge river-park mountain-bridge",
+    "detail": "rain-city-side storm ice-lake windy-terrace",
+    "reach": "river-park hilltop-ending rain-city-side windy-terrace",
+    "alone": "storm river-park hilltop-ending game-town",
+    "boy": "rain-city-side balcony-close game-town golden-bridge",
+    "girl": "balcony-close hilltop-ending gallery-hall river-park",
     "candle": "candle-plaza gallery-hall memory-door clockwork-observatory",
     "music": "river-park hilltop-ending golden-bridge rain-city-side",
-    "gift": "winter-cafe train-cabin radio-room",
+    "gift": "winter-cafe radio-room",
     "chess": "train-window-panorama train-cabin bus-interior",
     "camera": "mountain-bridge rooftops balcony-close game-town",
     "ticket": "game-town station golden-bridge gallery-hall",
@@ -33,13 +33,13 @@ SETS = {
     "save": "autumn-winter ice-lake ice-grotto",
     "frost": "ice-window rain-window winter-cafe",
     "snow": "ice-lake autumn-winter ice-grotto",
-    "rain": "rain-street rain-city-side storm station",
-    "argue": "storm rain-street city-balcony station",
+    "rain": "rain-city-side storm",
+    "argue": "storm rain-city-side city-balcony",
     "train": "railway-autumn-winter station river-park",
-    "boat": "train-window-panorama river-park",
+    "boat": "river-park",
     "project": "cinema",
     "album": "photo-table film-collage gallery-hall",
-    "journey": "travel-map game-path map",
+    "journey": "game-path map",
     "arcade": "maple-maze game-path game-town",
     "clock": "clockwork-observatory observatory memory-door",
     "letter": "flying-letter paper-sky photo-table",
@@ -64,7 +64,17 @@ for pose in "resolve scout glide spark heart wink give cheer greet".split():
 for pose in "blush cuddle pinky".split():
     SETS[f"pair.{pose}"] = SETS["hug"]
 
+SETS.update({"boy.lowerPhone": SETS["boy"], "girl.tap": SETS["girl"], "boy.retract": SETS["reach"],
+             "pair.warm": SETS["hug"], "boy.shiver": SETS["boy"]})
+
+BUS_STOP = "公交站|巴士站|公车站|等公交|bus stop"
 THEMES = [
+    ("放下手机|收起手机", "boy.lowerPhone solo.call phone"),
+    ("她(?:轻轻)?点(?:了点|开|击)屏幕|她按下静音", "girl.tap phone"),
+    ("收回.{0,2}手|伸手落空", "boy.retract solo.reach reach"),
+    ("捧(?:着|起)?(?:你|我|她|他)?的?(?:双手|手心|手掌)|手心.{0,3}暖|暖手|互相取暖", "pair.warm pair.hands"),
+    ("体温.{0,3}(?:借|分)|相拥取暖", "pair.cuddle pair.warm"),
+    ("冷得发抖|冻得发抖|打寒颤", "boy.shiver solo.shy"),
     ("拉钩|拉勾|勾勾手|勾小指", "pair.pinky pair.blush"),
     ("相视一笑|笑着牵手|相視一笑", "pair.blush pair.hands"),
     ("笑着拥抱|开心地抱|笑着相拥", "pair.cuddle pair.hug"),
@@ -83,9 +93,9 @@ THEMES = [
     ("拥抱|擁抱|抱紧|抱住|相拥|hug", "pair.hug hug heart"),
     ("牵着?手.{0,3}跑|牵着[你我]奔跑|一起奔跑", "pair.rush pair.hands"),
     ("牵手|牽手|手牵手|牵着.{0,2}手|手拉手", "pair.hands detail"),
-    ("松开.{0,2}手|松手|放手|分手|挥别", "pair.part part solo.reach"),
+    ("松开.{0,2}手|松手|放手|分手|挥别|一刀两断", "pair.part part solo.reach"),
     ("击掌|high five", "pair.five camera"),
-    ("撑伞|雨伞|一把伞|伞下|umbrella", "pair.umbrella rain"),
+    ("撑(?:起|开)?(?:一把)?伞|雨伞|一把伞|伞下|umbrella", "pair.umbrella rain"),
     ("吵架|争吵|爭吵|争执|拌嘴", "pair.argue argue"),
     ("道歉|对不起|對不起|原谅|sorry", "pair.sorry solo.reach"),
     ("看星|数星|看极光|看夜空|看流星", "pair.stars sky aurora"),
@@ -111,7 +121,7 @@ THEMES = [
     ("伤人|傷人|伤害|傷害|埋怨|责怪|責怪|blame|hurt", "argue heart part alone"),
     ("没电|沒電|电量|電量|充电|battery", "battery phone clock"),
     ("手机|手機|电话|電話|号码|號碼|未接|来电|來電|拨打|phone|call", "phone battery letter"),
-    ("定位|坐标|座標|地图|地圖|location|gps", "pin journey ticket"),
+    ("定位|坐标|座標|地图|地圖|location|gps", "pin journey"),
     ("删除|删掉|刪掉|刪除|清空|delete|erase", "erase album project"),
     ("[0-9０-９]+|[一二两兩三四五六七八九十百千万萬亿億]{2,}(?=多?[个個张張次秒分小时小時年天])", "counter clock album"),
     ("小时|小時|分钟|分鐘|秒钟|秒鐘|hours?", "clock album disc"),
@@ -120,31 +130,33 @@ THEMES = [
     ("渗|滲|地面|透过|透過|soil", "drop heart save"),
     ("眼泪|眼淚|泪|淚|哭|tear|cry", "rain reach drop alone"),
     ("乌云|烏雲|阴影|陰影|cloud|storm", "storm alone argue"),
-    ("雨|淋|rain", "rain storm drop frost"),
+    ("雨|淋|(?<![a-z])rain(?![a-z])", "rain storm drop frost"),
     ("雪|snow", "snow save aurora"),
-    ("冬|冰|冷|凍|冻|winter|cold|ice", "frost save snow train"),
+    ("冬|冰|冷|凍|冻|winter|cold|ice", "frost save snow"),
     ("枫|楓|秋|落叶|落葉|maple|autumn|leaves", "leaf save chime"),
     ("争|吵|怒|误会|誤會|fight", "argue heart part"),
     ("心碎|破碎|裂|broken", "heart argue alone"),
     ("再见你|再見你|见一面|見一面", "reach hug detail"),
-    ("分开|分開|再见|再見|离开|離開|告别|goodbye|leave", "part train reach"),
-    ("牵|牽|手|hand", "detail part reach"),
+    ("分开|分開|再见|再見|离开|離開|告别|goodbye|leave", "part reach"),
+    ("牵|牽|(?<!亲)手|hand", "detail part reach"),
     ("拥抱|擁抱|温暖|溫暖|怀抱|懷抱|hug|warm", "hug candle gift"),
     ("爱|愛|喜欢|喜歡|love|kiss", "hug heart music gift"),
     ("一个人|一個人|孤|独|獨|寂寞|沉默|悲|alone|lonely", "alone reach frost journey"),
     ("烛|燭|火|燃|candle|flame", "candle sky hug"),
-    ("时光|時間|时间|过去|過去|昨天|从前|從前|挽回|time|yesterday", "clock album train"),
+    ("时光|時間|时间|过去|過去|昨天|从前|從前|挽回|time|yesterday", "clock album"),
     ("回忆|回憶|记忆|記憶|记得|記得|想念|想起|曾经|曾經|过往|過往|怀念|懷念|memory|remember|miss", "project album camera"),
-    ("电影|電影|film|movie", "project ticket camera"),
-    ("车|車|站|rail|train|bus", "train chess ticket"),
+    ("电影|電影|film|movie", "project camera"),
+    ("车票|車票|票根|检票|(?<![a-z])ticket(?![a-z])", "ticket"),
+    (BUS_STOP, "solo.listen solo.walk"),
+    ("站台|站臺|车站|車站|列车|列車|火车|火車|电车|地铁|等车|railway|(?<![a-z])train(?![a-z])|(?<![a-z])station(?![a-z])", "train"),
     ("照片|相片|photo", "camera album project"),
     ("歌|听|聽|音乐|音樂|唱|song|music|listen", "music disc chime"),
     ("信|纸|紙|写|寫|letter|paper", "letter album reach"),
     ("河|海|湖|船|水|river|sea|boat", "boat drop music"),
     ("风|風|铃|鈴|wind", "chime leaf girl"),
     ("(?<![春夏秋冬昨今天明每])天|夜|星|梦|夢|月|(?<![极極时時])光|night|dream|sky|star", "sky aurora candle"),
-    ("疏远|疏遠|距离|距離|distance", "part journey train alone reach"),
-    ("路|街|走|远|遠|追|迷|road|run|way", "journey arcade train"),
+    ("疏远|疏遠|距离|距離|distance", "part journey alone reach"),
+    ("路|街|走|远|遠|追|迷|road|run|way", "journey solo.walk"),
     ("笑|玩|欢乐|快樂|快乐|smile|play|happy", "camera carousel gift snow")
 ]
 SIZES = ["远景", "全景", "中景", "近景", "特写"]
@@ -223,20 +235,9 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             seq = coast.INTERLUDES[min(2, int(t/end*3))]
             pos = 0 if i == 0 else (seed+i) % len(seq)
             choices = [seq[(pos+k) % len(seq)] for k in range(3)] if i else [seq[0]]
-        elif ci is None:
-            # A visual thread across an instrumental break instead of random dialogue.
-            themes = [["sky","letter","journey","train","ticket","project","album","clock"],
-                      ["chime","boat","camera","gift","music","carousel","arcade","chess"],
-                      ["disc","boy","girl","part","reach","candle","aurora","hug"]]
-            group = 0 if not i else min(2, int(t/end*3))
-            seq = themes[group]
-            if group == 0:
-                seq = [seq[0]] + seq[1+seed%7:] + seq[1:1+seed%7]
-            choices = [seq[(j+k)%len(seq)] for k in range(3)]
         else:
-            # Use the surrounding mood as a placeholder until the lyric is directed.
-            choices = (["music","camera","journey","ticket","carousel","arcade","gift","sky","disc","chess"]
-                       if power>.65 else ["boy","girl","letter","boat","clock","album","project","chime","train","sky"])
+            # No lyric evidence for a new location or a new relationship event.
+            choices = ["music", "boy", "girl", "sky", "girl.listen" if "她" in line else "boy.listen"]
         recent = [s["action"] for s in shots[-5:]]
         if hits and not current and not pack and all(choice in recent for choice in choices):
             choices = choices + [act for group in hits for act in group if act not in choices]
@@ -270,6 +271,11 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
                     hits = []
         else:
             action = min(choices, key=score)
+        if rules is THEMES and hits and action in recent[-2:] and not current and len(shots) >= 2:
+            # A long abstract cue should not bounce between the same two inserts.
+            if shots[-1]["cue"] == ci and shots[-2]["cue"] == ci:
+                action = role
+                hits = []
         if summer and action in recent[-1:]:
             # A single visual hit can span several cuts. Flag a new insert for direction.
             action = next(a for a in coast.INTERLUDES[min(2, int(t/end*3))] if a not in recent)
@@ -284,6 +290,7 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             if not hits or (room and (stop >= 1 or (pack is winter and onsets[0] >= stop))):
                 action, hits = "title", []
         prior.add(action)
+        word = line[matches[anchor][0]:matches[anchor][1]] if hits else ""
         if pack:
             sets, sizes = [style+"/"+action], [pack.SIZES[action]]
         elif summer:
@@ -292,6 +299,11 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
         else:
             sets = SETS[action].split()
             sizes = SIZES[:3] if action in WIDE else SIZES[2:] if action in CLOSE else SIZES[1:4]
+        if rules is THEMES and re.fullmatch(BUS_STOP, word, re.I):
+            sets = ["rain-street"]
+        # A reaction can change framing without teleporting to another set.
+        if not hits and shots and shots[-1]["bg"] in sets:
+            sets = [shots[-1]["bg"]]
         candidates = [(bg,size) for bg in sets for size in sizes]
         def cost(pair):
             bg, size = pair
@@ -304,8 +316,7 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
         transition = {"project":"iris","clock":"iris","letter":"paper","train":"whip","chess":"door",
                       "arcade":"tiles","journey":"paper","heart":"iris","frost":"door"}.get(
                           action, ["cut","cut","paper","cut","door","cut","tiles","whip"][i%8])
-        word = line[matches[anchor][0]:matches[anchor][1]] if hits else ""
-        shots.append(dict(start=t, end=stop, cue=ci, occurrence=occurrence, action=action, bg=bg, size=size, needsDirection=bool(line and not hits and action != "title"),
+        shots.append(dict(start=t, end=stop, cue=ci, occurrence=occurrence, action=action, bg=bg, size=size, needsDirection=not hits and action != "title",
                           pace="beat" if fast else "narrative", keyword=word,
                           move=["push","left","pull","right"][(i+seed)%4], transition=transition if i and not fast else "cut",
                           variation=variation, broken=bool(re.search("碎|裂|分开|痛|伤害|伤人|埋怨|hurt|broken|break", line, re.I)), focus=[.5,.38,.62][variation%3], hero=False))
@@ -326,7 +337,13 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
             shots[-1]["missed"] = True
         if locked:
             old = song["shots"][i]
-            for field in ("start", "end", "transition", "hero", "move", "pace"):
+            if old.get("transition") not in (None, "cut", "cloud", "shutter", "whip", "iris",
+                                              "spark", "lantern", "petal", "door", "page", "paper", "tiles"):
+                # A project-specific renderer is not copied on restyle.
+                shots[-1].update(transition="cut", replacedTransition=old["transition"])
+            elif "transition" in old:
+                shots[-1]["transition"] = old["transition"]
+            for field in ("start", "end", "hero", "move", "pace"):
                 if field in old:
                     shots[-1][field] = old[field]
         hero = action in (pack.HERO if pack else coast.HERO if summer else HERO) or action.startswith("pair.")

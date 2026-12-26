@@ -227,6 +227,13 @@ def inspect(info, folder, fps=30):
             f'{len(shots)} 镜 · {len(set(s["action"] for s in shots))} 种动作 · {dict(sizes)}',
             f'高光候选（秒） {heroes}', f'字幕来源 {info["method"]} · {len(cues)} 句 · {len(timings)} 句含估时',
             f'模式 {stats["mode"]} · 每秒 {stats["shotsPerSecond"]} 镜 · 卡点 {stats["beatShots"]} 镜 · 硬切 {stats["hardCuts"]} 次']
+    opening_end=min(2,info["duration"])
+    cuts=[f'{s["start"]:.2f}s' for s in shots[1:] if s["start"]<opening_end]
+    first_word=(cues[0].get("times") or [[cues[0]["start"]]])[0][0] if cues else None
+    opening_line=f'开场 {opening_end:g} 秒 · 切点 ' + ("、".join(cuts) or "无")
+    if first_word is not None:
+        opening_line+=f' · 首句时间稿起点 {first_word:.2f}s'
+    rows.append(opening_line+" · 取景时看 opening.jpg 的首帧、动作和回应")
     if stats.get("beatCuts"):
         peaks = "未检测到重音峰值" if stats["nearAccent"] is None else f'距音频峰值 65 ms 内 {stats["nearAccent"]}/{stats["beatCuts"]} 次'
         rows.append(f'最大网格偏差 {stats["maxGridErrorMs"]} ms · {peaks}')

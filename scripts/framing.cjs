@@ -3,6 +3,36 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+// Per-shot sampling misses frame zero and makes long title holds look short.
+// Keep this view on a common clock, even when the two edits have different cuts.
+async function openingSheet(page, shots, output, count, fps) {
+  const n=Math.min(count,2*fps);
+  const frames=[...new Set([...Array.from({length:8},(_,i)=>Math.floor(i*n/8)),n-1])];
+  const samples=frames.map(frame=>{
+    const time=frame/fps;
+    const index=shots.findLastIndex(s=>s.start<=time);
+    return {frame,songTime:+time.toFixed(6),shot:index+1,size:shots[index]?.size};
+  });
+  const jpg=await page.evaluate(async ({samples,fps})=>{
+    const c=document.createElement('canvas'), ctx=c.getContext('2d');
+    const video=document.querySelector('#video');
+    c.width=3*387;c.height=Math.ceil(samples.length/3)*243;
+    ctx.fillStyle='#10232a';ctx.fillRect(0,0,c.width,c.height);
+    ctx.imageSmoothingQuality='high';ctx.font='15px "Microsoft YaHei",sans-serif';
+    for(const [i,{frame,shot,size}] of samples.entries()){
+      await window.mv.render(frame/fps);
+      const x=i%3*387,y=Math.floor(i/3)*243;
+      ctx.drawImage(video,x,y,384,216);
+      ctx.fillStyle='#ffde97';ctx.fillText((frame/fps).toFixed(2)+' s',x+9,y+235);
+      ctx.fillStyle='#ceede9';ctx.fillText('#'+shot+'  '+(size||''),x+98,y+235);
+    }
+    return c.toDataURL('image/jpeg',.94).split(',')[1];
+  },{samples,fps});
+  const file='opening.jpg';
+  fs.writeFileSync(path.join(output,file),Buffer.from(jpg,'base64'),{flag:'wx'});
+  return {file,samples};
+}
+
 module.exports = async function framing(page, timeline, output, start, frameCount, fps) {
   const {shots} = JSON.parse(fs.readFileSync(timeline, 'utf8').replace(/^\uFEFF/, ''));
   const samples = [];
@@ -20,6 +50,7 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
   if (!samples.length) throw Error('所选区间内没有可取样的镜头');
   fs.mkdirSync(path.dirname(output), {recursive:true});
   fs.mkdirSync(output);
+  const opening=start===0 ? await openingSheet(page,shots,output,frameCount,fps) : undefined;
   const report = [];
   for (let offset=0; offset<samples.length; offset+=6) {
     const file = 'framing-'+String(offset/6+1).padStart(3,'0')+'.jpg';
@@ -93,6 +124,6 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
     fs.writeFileSync(path.join(output,file),Buffer.from(jpg,'base64'),{flag:'wx'});
     report.push(...rows);
   }
-  fs.writeFileSync(path.join(output,'framing.json'),JSON.stringify({fps,songStart:start,shots:report},null,2),{flag:'wx'});
+  fs.writeFileSync(path.join(output,'framing.json'),JSON.stringify({fps,songStart:start,opening,shots:report},null,2),{flag:'wx'});
   console.log(samples.length,'shots ·',Math.ceil(samples.length/6),'sheets ·',output);
 };

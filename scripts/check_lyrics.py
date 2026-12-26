@@ -1,0 +1,133 @@
+"""Check reference wording and the actual subtitle wipe in a full-length MV."""
+import argparse
+from difflib import SequenceMatcher
+from fractions import Fraction
+import json
+import math
+from pathlib import Path
+import subprocess
+import unicodedata
+
+import numpy as np
+
+
+def compare_text(cues, text):
+    def clean(s):
+        return ''.join(c for c in unicodedata.normalize('NFKC', s).casefold() if c.isalnum())
+
+    expected = clean(text)
+    actual, owners = [], []
+    for i, cue in enumerate(cues):
+        line = clean(cue["text"])
+        actual.append(line)
+        owners.extend([i]*len(line))
+    actual = ''.join(actual)
+    if not expected or not actual:
+        raise ValueError("核对稿或工程字幕没有可比文字")
+    diffs = []
+    for op, a, b, x, y in SequenceMatcher(None, expected, actual, autojunk=False).get_opcodes():
+        if op != 'equal':
+            i = owners[min(x,len(owners)-1)]
+            diffs.append(dict(nearCue=i+1, at=cues[i]["start"], reference=expected[a:b],
+                              current=actual[x:y], context=expected[max(0,a-5):b+5]))
+    return diffs
+
+
+def inspect_band(frames, base, fill, border):
+    # Track the same pixels throughout a line. Both endpoints must resemble the
+    # configured colours, and the interiors must stay near the colour segment.
+    colors = frames.astype(np.float32)
+    step = fill-base
+    weights = (colors-base) @ step / (step @ step)
+    residual = colors-base-weights.clip(0,1)[:,:,None]*step
+    stable = ((residual**2).sum(axis=2) < 65**2).mean(axis=0) > .88
+    mask = stable & (weights[0]<.4) & (weights[-1]>.6)
+    if mask.sum() < 20:
+        return dict(status="review", reason="变色像素不足，检查字幕位置、配色或进度")
+    curve = (weights[:,mask]>.5).mean(axis=1)
+    drop = float(np.max(np.maximum.accumulate(curve)-curve))
+    # Use stable base-coloured strokes to detect a missing tail. Background
+    # colours can resemble text, so this is a review signal only.
+    # A snowy background may stay white throughout the lyric. Only count an
+    # unchanged light stroke if it touches the same outline on both end frames.
+    edge = np.all(((colors[[0,-1]]-border)**2).sum(axis=2)<65**2,axis=0).reshape(36,640)
+    near = np.lib.stride_tricks.sliding_window_view(np.pad(edge,3), (7,7)).any(axis=(-1,-2))
+    remaining = stable & near.ravel() & (weights[0]<.3) & (weights[-1]<.3)
+    ratio = float(mask.sum()/(mask.sum()+remaining.sum()))
+    return dict(status="review" if drop>.08 or ratio<.82 else "ok",
+                maxDrop=round(drop,3), changedShare=round(ratio,3), pixels=int(mask.sum()))
+
+
+def inspect_movie(info, path):
+    def color(s):
+        return np.array(list(bytes.fromhex(s.removeprefix('#'))),dtype=np.float32)
+    style = info.get('caption', {})
+    base,fill = color(style.get('base','#3b323b')),color(style.get('progress','#c75152'))
+    border = color(style.get('outline') or '#fff6df')
+    if base.shape != (3,) or fill.shape != (3,) or np.array_equal(base,fill):
+        raise ValueError("使用两种不同的 #RRGGBB 字幕颜色")
+    probe = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
+        '-show_entries','stream=avg_frame_rate,duration','-of','json',str(path)])
+    stream = json.loads(probe)['streams'][0]
+    fps = float(Fraction(stream['avg_frame_rate']))
+    if abs(float(stream['duration'])-info['duration']) > 1/fps+.005:
+        raise ValueError("需要从 0 秒开始、与工程等长的完整视频")
+    cmd = ['ffmpeg','-v','error','-xerror','-i',str(path),'-an','-vf',
+           'scale=640:360:flags=area,crop=640:36:0:306','-pix_fmt','rgb24','-f','rawvideo','-']
+    rows = []
+    size = 640*36*3
+    def frame(t):
+        return math.ceil(t*fps-1e-7)
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as movie:
+        pos = 0
+        for i,cue in enumerate(info['cues'],1):
+            a,b = frame(cue['start']),frame(cue['end'])
+            if a < pos or b-a < 1:
+                raise ValueError(f"第 {i} 句重叠或没有可显示的帧")
+            for _ in range(a-pos):
+                movie.stdout.read(size)
+            # Limit memory use even for a long held line.
+            indices = set(np.linspace(a,b-1,min(b-a,120),dtype=int))
+            data = []
+            for n in range(a,b):
+                raw = movie.stdout.read(size)
+                if len(raw)!=size:
+                    raise ValueError(f"视频提前结束于第 {n} 帧")
+                if n in indices:
+                    data.append(np.frombuffer(raw,np.uint8).reshape(-1,3))
+            pos = b
+            rows.append(dict(cue=i, start=cue['start'], samples=len(data),
+                             **inspect_band(np.stack(data),base,fill,border)))
+        while movie.stdout.read(size):
+            pass
+        if movie.wait():
+            raise ValueError('视频解码失败')
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--project',type=Path,required=True)
+    parser.add_argument('--text',type=Path,help='User-supplied plain lyrics in sung order')
+    parser.add_argument('--video',type=Path,help='Full constant-frame-rate project export')
+    args = parser.parse_args()
+    if not (args.text or args.video):
+        parser.error("Provide --text and/or --video")
+    info = json.loads((args.project/'web/timeline.json').read_text(encoding='utf-8-sig'))
+    cues = info['cues']
+    if not cues:
+        parser.error("工程无字幕")
+    report = dict(cues=len(cues))
+    if args.text:
+        report['differences'] = compare_text(cues,args.text.read_text(encoding='utf-8-sig'))
+        print('文字差异段数',len(report['differences']))
+    if args.video:
+        report['wipe'] = inspect_movie(info,args.video)
+        print('变色待复核句序',[r['cue'] for r in report['wipe'] if r['status']!='ok'])
+    output = args.project/'lyrics-check.json'
+    output.write_text(json.dumps(report, ensure_ascii=False, indent=2),encoding='utf-8')
+    print(output)
+
+
+if __name__ == '__main__':
+    main()

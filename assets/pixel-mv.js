@@ -1,5 +1,6 @@
 // Browser script. Each frame is a pure function of absolute song time in seconds.
 window.PixelMV = (() => {
+  const frame = 1 / (Number(new URLSearchParams(location.search).get('fps')) || 30);
   function checkRange(item, name, previousEnd, duration) {
     if (!Number.isFinite(item.start) || !Number.isFinite(item.end) ||
         item.start < previousEnd || item.start >= item.end || item.end > duration + 1e-6) {
@@ -67,10 +68,11 @@ window.PixelMV = (() => {
       const chars = Array.from(cue.text);
       let progress = 0;
       for (const [i, [start, end]] of times.entries()) {
-        if (t <= start) break;
+        if (t + frame/2 <= start && t + frame < cue.end) break;
         const next = g.measureText(chars.slice(0, i + 1).join('')).width;
-        progress += (next - progress) * Math.min(1, (t - start) / (end - start));
-        if (t < end) break;
+        const fraction = t + frame >= cue.end ? 1 : Math.min(1, (t + frame/2 - start) / (end - start));
+        progress += (next - progress) * fraction;
+        if (fraction < 1) break;
       }
       g.beginPath();
       g.rect(left, top, progress, barHeight);

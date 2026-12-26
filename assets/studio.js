@@ -55,6 +55,12 @@
     const pulse = 1 + .04*energy;
     const beats = s.pace==='beat' ? film.rhythm.grid : film.beats;
     const beat = Math.max(0,...beats.filter(b=>b<=t && b>t-.22).map(b=>1-(t-b)/.22));
+    if (s.hd) {
+      PixelHD.render(g,s,t,bands,beat);
+      if(film.style!=='coast' && film.title && t<film.titleDuration)
+        title(g,film.title,t,film.titleDuration,true);
+      return;
+    }
     const box = (x,y,w,h,c) => { g.fillStyle=c; g.fillRect(round(x),round(y),round(w),round(h)); };
     function sprite(id,x,y,w,angle=0,frame=0,cols=1,h=0) {
       const im = images[id], sw = im.width/cols;
@@ -454,6 +460,7 @@
   async function start() {
     film=await (await fetch('timeline.json')).json();
     spectrum=await (await fetch('spectrum.json')).json();
+    if (film.shots.some(s=>s.hd)) await PixelHD.init(film.shots);
     scenePack={winter:window.Winter,album:window.Album,y2k:window.Y2K}[film.style];
     if(film.style==='winter')await WinterCast.init(film.winter);
     else await PixelCast.load(film.castPack==='coast' || film.style==='album' ? undefined : film.shots.map(s=>s.action));

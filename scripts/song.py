@@ -158,10 +158,35 @@ def expand_syllables(cue):
     cue["timingSource"] = "syllables"
 
 
+def anchored_lines(lines, duration):
+    """One attack per Han character or Latin word, followed by the release."""
+    cues = []
+    for i, (text, edges) in enumerate(lines, 1):
+        words = list(re.finditer(r"[A-Za-z]+(?:['’][A-Za-z]+)*|[0-9]+|[^\W_]", text))
+        if not words or len(edges) != len(words)+1 or any(
+                not 0 <= a < b <= duration for a,b in zip(edges, edges[1:])):
+            raise ValueError(f"第 {i} 句需要 {len(words)+1} 个递增且未越界的时间点")
+        if cues and cues[-1]['end'] > edges[0]:
+            raise ValueError(f"第 {i} 句与上一句重叠")
+        # Spaces and punctuation affect the text layout, not the beat count.
+        starts = [0, *(m.start() for m in words[1:]), len(text)]
+        units = [[text[a:b], edges[j], edges[j+1]] for j,(a,b) in enumerate(zip(starts, starts[1:]))]
+        cues.append(dict(text=text, start=edges[0], end=edges[-1], syllables=units))
+    for left, right in zip(cues, cues[1:]):
+        right['start'] = max(left['end'], right['start']-.115)
+        left['end'] = min(right['start'], left['end']+.25)
+    if cues:
+        cues[0]['start'] = max(0, cues[0]['start']-.12)
+        cues[-1]['end'] = min(duration, cues[-1]['end']+.25)
+    return cues
+
+
 def lyrics(path, duration):
     src = Path(path).read_text(encoding="utf-8-sig")
     if path.suffix.lower() == ".json":
         cues = json.loads(src)
+        if cues and isinstance(cues[0], list):
+            cues = anchored_lines(cues, duration)
     else:
         tag = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
         lines = sorted((int(m)*60+float(s), tag.sub("", line).strip())

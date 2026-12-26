@@ -1,4 +1,4 @@
-"""Pixel MV 2.6: build an editable project, preview, export and inspect it."""
+"""Pixel MV 2.7: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -58,10 +58,10 @@ def prepare(args, folder, source):
     info.update(title=title, titleDuration=min(2.9, intro, info["duration"]*.7),
                 method=method, cues=cues, shots=shots)
     info["visualLoop"] = bool(args.loop)
-    return make_project(folder, source, info, style, raw)
+    return make_project(folder, source, info, style, raw, hd=args.hd)
 
 
-def make_project(folder, source, info, style, raw=None):
+def make_project(folder, source, info, style, raw=None, *, hd=False):
     web = folder/"web"
     web.mkdir(parents=True, exist_ok=True)
     assets = ROOT/"assets"
@@ -71,7 +71,12 @@ def make_project(folder, source, info, style, raw=None):
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
     shutil.copytree(pack/"motion", web/"motion")
-    info.update(version="2.6", style=style, castPack=cast)
+    info.update(version="2.7", style=style, castPack=cast)
+    if hd:
+        shutil.copytree(assets/"hd", web/"hd")
+        tags = ''.join(f'<script src="hd/{name}.js"></script>'
+                       for name in ("scenes", "motion", "together", "player"))
+        html = html.replace('<script src="custom.js">', tags+'<script src="custom.js">')
     spectrum = info.pop("spectrum", None)
     if spectrum is None:
         spectrum = analyse(decode(source))["spectrum"]
@@ -203,6 +208,15 @@ def inspect(info, folder, fps=30):
     rows += ["", "## 待看与待听", ""]
     table = ["", "## 镜头表", "", "|秒|节奏|歌词|意象|动作|场景|景别|运镜|衔接|", "|---|---|---|---|---|---|---|---|---|"]
     for i,s in enumerate(shots):
+        if "hd" in s:
+            if not (folder/"web/hd/player.js").is_file():
+                raise ValueError("高清镜头需要用 --hd 建立工程")
+            for item in s["hd"]["layers"]:
+                keys = item["keys"]
+                if (not keys or bool(item.get("sprite")) == bool(item.get("motion"))
+                        or any(len(k) not in (4,5) or k[3] <= 0 for k in keys)
+                        or any(b[0] <= a[0] for a,b in zip(keys,keys[1:]))):
+                    raise ValueError(f"检查 {s['start']}s 的高清素材和关键帧")
         if "castHeight" in s and not 0 < s["castHeight"] <= 1:
             raise ValueError(f"Invalid castHeight at {s['start']}s")
         for event in s.get("events", []):
@@ -330,6 +344,7 @@ def main():
     p.add_argument("--from", dest="start", type=float, default=0)
     p.add_argument("--to", type=float)
     p.add_argument("--environment", action="store_true", help="Wider classic actor framing in a new project")
+    p.add_argument("--hd", action="store_true", help="Include the HD performance kit for hand-directed shots")
     p.add_argument("--width", type=int, choices=[480,960,1280,1920], default=1920)
     p.add_argument("--fps", type=int, default=30)
     args = p.parse_args()
@@ -340,6 +355,8 @@ def main():
     if args.align and not args.lyrics:
         p.error("--align requires --lyrics")
     folder = args.project.resolve()
+    if args.hd and args.resume:
+        p.error("--hd is a new project option. On resume edit shot.hd in the HD project.")
     web = folder/"web"
     output = args.out.resolve() if args.out else folder/("cover.png" if args.cover else "draft.mp4")
     review = output.with_suffix(".review")
@@ -373,7 +390,7 @@ def main():
             info["visualLoop"] = bool(args.loop or info.get("visualLoop"))
             if info["title"] and not info["titleDuration"]:
                 info["titleDuration"] = min(1.5, info["duration"]*.7)
-            make_project(folder, source, info, args.style)
+            make_project(folder, source, info, args.style, hd=args.hd)
             if (base/"asr.json").is_file():
                 shutil.copy2(base/"asr.json", folder/"asr.json")
     else:

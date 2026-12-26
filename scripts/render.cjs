@@ -41,6 +41,7 @@ async function main() {
     page.on('pageerror', error => { pageError = error; });
     const url = new URL(pageUrl);
     url.searchParams.set('export', '1');
+    url.searchParams.set('fps', String(fps));
     if (!args.cover && width === 1920) url.searchParams.set('studio2x', '1');
     await page.goto(url.href, {waitUntil: 'load'});
     const duration = await page.evaluate(async () => {

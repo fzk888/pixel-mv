@@ -31,7 +31,7 @@ def grid(song, bpm, offset):
     return [round(float(t), 6) for t in main if 0 <= t < end]
 
 
-def schedule(song, cues, mode, bpm, offset):
+def schedule(song, cues, mode, bpm, offset, *, featured=()):
     end, energy = song["duration"], np.asarray(song["energy"])
     points = grid(song, bpm, offset)
     accents = song.get("accents", [])
@@ -105,8 +105,12 @@ def schedule(song, cues, mode, bpm, offset):
                     t = beat
             if cuts:
                 prev, *_, was_fast = cuts[-1]
-                minimum = .27 if was_fast else (.65 if fast else .95)
-                if t-prev < minimum or end-t < (.32 if fast else .95):
+                # A new performance can start on a shorter phrase. Never add
+                # off-grid cuts to a beat run or accelerate repeated views.
+                entry = ci in featured and ci!=cuts[-1][1]
+                room = .56 if entry else .95
+                minimum = .27 if was_fast else (.65 if fast else room)
+                if t-prev < minimum or end-t < (.32 if fast else room):
                     if not fast and not was_fast and ci is not None and cuts[-1][1] is None:
                         cuts[-1] = (prev,ci,j,occurrence,power,False)
                     continue
@@ -115,6 +119,8 @@ def schedule(song, cues, mode, bpm, offset):
                     accent = distance(accents,t) <= .065
                     quiet = power < .45 or (rate < 4 and ci is not None and not accent)
                     hold = 1.15 if power < .25 else .72 if quiet else .55
+                    if entry:
+                        hold=min(hold,.46)
                     if t-prev < hold and (quiet or (not accent and rate < 7)):
                         continue
             cuts.append((t,ci,j,occurrence,power,fast))

@@ -409,17 +409,22 @@
         const dx=round(W*r);frame(old,-dx);frame(next,W-dx);return;
       }
       frame(old);g.beginPath();
-      if(type==='match'){
+      if(type==='fan'||type==='fold'){
+        PixelHD.wipe(g,type,outgoing,r);
+      }else if(type==='match'){
         // The outgoing hand, phone or seal is still moving during the overlap.
         const item=outgoing?.find(row=>row.marks.prop || row.marks.phone || row.marks.star || row.marks.seal) || outgoing?.[0];
         const m=item?.marks||{};
         const [x,y]=m.prop||m.phone||m.star||m.seal||m.leftPalm||m.focus||[480,270];
         const far=Math.hypot(Math.max(Math.abs(x),Math.abs(W-x)),Math.max(Math.abs(y),Math.abs(H-y)));
         const radius=far*r;
-        if(m.prop||m.phone||m.seal){
-          const w=radius*(m.phone?1:1.28),h=radius*(m.phone?1.55:1);
+        const phone=m.phone||item?.model==='phone';
+        if(m.prop&&['record','ball','balloon','bubble','ring','apple','shell','heart'].includes(item.model)){
+          g.arc(x,y,radius,0,2*PI);
+        }else if((m.prop||phone||m.seal)&&item?.model!=='star'){
+          const w=radius*(phone?1:1.28),h=radius*(phone?1.55:1);
           g.roundRect(x-w,y-h,w*2,h*2,radius*.2);
-        }else if(m.star){
+        }else if(m.star||item?.model==='star'){
           for(let i=0;i<10;i++){
             const a=i*PI/5-PI/2+p*.39, d=radius*(i%2?1.12:2.4);
             g.lineTo(x+cos(a)*d,y+sin(a)*d);

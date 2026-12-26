@@ -4,18 +4,24 @@ window.PixelStage = (() => {
   const round = Math.round;
   function reflect(g, {line, height, opacity=.38, ripple=4}, t) {
     // Mirror the current composited shoreline. Snapshot once before breaking into strips.
-    const k=g.canvas.width/960, w=g.canvas.width, h=round(height*k);
+    // Work in screen pixels. An HD pan or zoom has already moved the bank
+    // in the source canvas. Do not apply the same camera to the copy again.
+    const mtx=g.getTransform(), k=mtx.d, w=g.canvas.width;
+    const edge=round(mtx.f+line*k);
+    const h=Math.min(round(height*k),edge,g.canvas.height-edge);
+    if(h<=0)return;
     if(pool.width!==w || pool.height!==h){pool.width=w;pool.height=h}
     const m=pool.getContext('2d');
     m.setTransform(1,0,0,-1,0,h);
     m.clearRect(0,0,w,h);
-    m.drawImage(g.canvas,0,round(line*k)-h,w,h,0,0,w,h);
+    m.drawImage(g.canvas,0,edge-h,w,h,0,0,w,h);
     g.save();
+    g.resetTransform();
     g.globalAlpha*=opacity;
-    for(let y=0;y<height;y+=2){
-      const dx=round(ripple*(.3+.7*y/height)*Math.sin(3*t+y*1.7)+ripple*.4*Math.sin(y*5+t));
-      const strip=Math.min(2,height-y);
-      g.drawImage(pool,0,y*k,w,strip*k,dx,line+y,960,strip);
+    for(let y=0;y*k<h;y+=2){
+      const dx=round(k*(ripple*(.3+.7*y/height)*Math.sin(3*t+y*1.7)+ripple*.4*Math.sin(y*5+t)));
+      const top=round(y*k), strip=Math.min(round((y+2)*k),h)-top;
+      if(strip>0)g.drawImage(pool,0,top,w,strip,dx,edge+top,w,strip);
     }
     g.restore();
   }

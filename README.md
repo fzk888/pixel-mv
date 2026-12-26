@@ -1,6 +1,6 @@
 <div align="center">
 
-# Pixel MV 3.0 · 像素歌词 MV
+# Pixel MV 3.2 · 像素歌词 MV
 
 让歌词里的动作发生在镜头里。人物接住礼物，机位切近，手上的动作接着演。
 
@@ -14,14 +14,31 @@
 
 把本地音频交给 Codex，输入 **“用 $pixel-mv 做这首歌，歌词唱到什么，画面就演什么。副歌多切画面，人物动作接着上一镜。逐字变红，再做一张同款封面。”** 有参考片、LRC、逐字稿或定稿人物时一起提供。
 
-## 3.0 新在哪里
+## 3.2 自由排练
 
-| 你想做的事 | 3.0 怎么做 |
+在仓库根目录运行 `python scripts/gallery.py 自由排练.html --style studio`，双击打开。选一件道具，试试换掉递出者、让对方拒收，再把镜头切到对方的脸。可以拖动时间、慢放，或保存分镜给新歌用。切换到短片、表情、动作、道具、环境页可以查看独立试演。
+
+只有一首音频也能开始。Codex 负责按词选景、编排和复看。需要自己调细节时，参阅[分镜文件与自绘道具](references/acting.md)和[高清时间轴](references/hd.md#lab)。已有自绘道具可以在上面的命令末尾加 `--direction 分镜.json`，把物件带进离线排练。
+
+画好新物件后，运行 `python scripts/check_props.py --direction 分镜.json --out 工作区/握点检查`。每件物品生成一张[动作对照图](references/acting.md#先检查一件新道具)，左右两组分别由男生、女生发起。查看递出、拒收和接稳后，物件还在谁手里。
+
+## 导出前先看景别
+
+用 `--resume --framing` 看每镜的前段、中间和最后一帧。横看动作，竖看景别变化。下图中，礼物从双人镜头里的约 5% 画宽变到手部特写的 25%。下一句拉到岸边，猫起跳时仍能看见人物手里的信。
+
+<img src="docs/framing.jpg" width="800" alt="同一次递送从双人近景切到礼物特写，再切到岸边读信和猫起跳的全景。每行是同一镜的三个时刻">
+
+[复现这组分镜](#demo) · [对照两版相同时间的画面](references/performance.md#framing) · [让自绘人物也能检查握点](references/hd.md#poses)
+
+| 你想做的事 | 3.2 怎么做 |
 | --- | --- |
 | 一首新歌，一套新画面 | 默认用高清角色。五种画风共用角色和画笔，按本次歌词选景、光线与道具。按需重绘，原版像素人物与专用场面可加 `--legacy` |
 | 同一句切几镜 | 把切点与表演起点分开。换机位后人物继续伸手、接住、松开，画面可以从手机、信封或星星展开 |
-| 多人参与，反应有先后 | 121 件透明素材、15 组连续动作。指定递出者和道具，安排同伴、表情和拟人道具错开回应 |
-| 查看哪些镜头要重做 | 每镜提取代表帧，检查焦点、占高与动作时间。关键互动附近提取 5 张连续局部帧，切镜时跟着接触点取景 |
+| 多人参与，反应有先后 | 121 件透明素材、22 种动作图层。两位主角能同时做不同的事，12 种配角可以分别指定反应时间 |
+| 让眼神先动 | 18 种表情可用于正面和指定全身动作。双方可以分别在指定词上点头、摇头、抬头、低头或移开视线 |
+| 让物件带动表演 | 26 件代码道具、9 种持物与互动动作。新道具能自绘、取简称、定握法。抛出和接住可以跨镜共用一条轨迹 |
+| 让环境跟着唱词动 | 日出、入夜、落雨、放晴都能跨镜延续。街角可换六种店面或住宅，按地点搭配车流、玻璃雨痕、积水和鸟群 |
+| 查看哪些镜头要重做 | 逐帧检查脚底滑移、握点分离、道具归属和配角回应是否入画。关键互动附近提取 5 张连续局部帧 |
 | 保持原音和逐字进度 | 支持 LRC、中英混唱和手标时间。按全曲时间绘制字幕，复查实际 MP4 的变色进度。原音能直接复制时校验解码内容，转码时抽查首中尾 |
 | 生成同款封面 | 用 `--resume --cover` 选取成片同一刻的动作与光色，重排为 1080×1440。可改取帧时间、歌名和署名 |
 
@@ -125,7 +142,7 @@ git clone https://github.com/fzk888/pixel-mv.git "$HOME/.agents/skills/pixel-mv"
 
 只想试试效果，可以把范围写成“只做 15 秒样片”。已有工程时，直接给出要修改的时间段和反馈。
 
-> 用 $pixel-mv 精修 01:10–01:25。把连续走路的镜头改成一次递票、一次迟疑和一次回头。先导出带前后接点的短片，检查手部动作和字幕进度。
+> 用 $pixel-mv 精修 01:10–01:25。按这段唱词重新设计动作和回应。先看逐镜取景图，再导出带前后接点的短片，检查手部动作和字幕进度。
 
 ### 直接用命令行生成初稿
 
@@ -148,21 +165,22 @@ python3 "$skill/scripts/setup.py" ./studio
 打开 `studio/song/draft.mp4` 看初稿，查看 `review.md` 找到疑似漏词或重复构图，编辑 `web/timeline.json` 与 `web/custom.js` 后用 `--resume --out 新文件.mp4` 重渲染。首次只想排分镜可加 `--plan-only`。更多参数、离线模型、指定片段和新增动作见 [运行手册](references/studio.md)。
 
 <a id="demo"></a>
-## 复现 3.0 无声演示
+## 复现 3.2 无声演示
 
-准备好上面的工作区后，在 PowerShell 中执行。示例只用本地生成的静音轨与仓库里的六句原创时间稿。生成图鉴无需音频。
+准备好上面的工作区后，在 PowerShell 中执行。这个版本用[六句原创时间稿](docs/hd-demo.json)和[七镜分镜](docs/framing-demo.json)演示跨镜递物、配角回应和环境取景。音轨在本地生成，生成图鉴无需音频。
 
 ```powershell
 $py = "./studio/.venv/Scripts/python.exe"
 $mv = "$skill/scripts/mv.py"
 & $py "$skill/scripts/gallery.py" ./studio/高清图鉴.html --style hd
 ffmpeg -v error -n -f lavfi -i "anullsrc=r=24000:cl=mono" -t 13.6 ./studio/silent.wav
-& $py $mv --project ./studio/hello --audio ./studio/silent.wav --title "小小心动" --lyrics "$skill/docs/hd-demo.json" --style classic --mode narrative
+& $py $mv --project ./studio/hello --audio ./studio/silent.wav --title "小小心动" --lyrics "$skill/docs/hd-demo.json" --direction "$skill/docs/framing-demo.json" --style classic --mode narrative --environment --framing
+& $py $mv --project ./studio/hello --resume
 & $py $mv --project ./studio/hello --resume --cover
 & $py "$skill/scripts/check_lyrics.py" --project ./studio/hello --video ./studio/hello/draft.mp4
 ```
 
-先看 `studio/hello/draft.mp4` 和 `cover.png`，再打开 `draft.review/contacts-001.jpg`。检查交接时手有没有脱开，朋友有没有做出回应，文字跨镜是否继续。示例无声，音频检查会标为静音。图鉴可离线拖动、停在关键动作并另存透明素材。
+先看 `studio/hello/framing/` 的取景图。上面的三行示例截取了 0.4–4.38 秒，完整运行会生成两页。再看 `studio/hello/draft.mp4` 和 `cover.png`，打开 `draft.review/motion-001.jpg` 看动作和回应，用 `contacts-001.jpg` 检查交接时手有没有脱开。回到视频看文字跨镜是否继续。示例无声，音频检查会标为静音。高清素材图鉴可离线拖动、停在关键动作并另存透明素材。
 
 ## 直接使用 Canvas 的 4 秒示例
 

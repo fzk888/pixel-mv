@@ -1,0 +1,23 @@
+{
+  "cues": {
+    "1": {
+      "cueText": "送你一份礼物",
+      "actor": "boy", "act": "give", "prop": "gift", "on": "礼物",
+      "partnerMood": ["疑惑", "惊讶", "微笑"],
+      "place": "street", "life": ["walkers"], "views": ["medium", "prop"]
+    },
+    "2": {
+      "actor": "girl", "act": "hold", "prop": "letter", "on": "信",
+      "companion": {"id": "cat", "on": "一封"},
+      "place": "shore", "light": "dusk", "size": "全景", "views": ["wide"],
+      "life": ["tide", "reflection", "haze", "reeds"]
+    },
+    "3": {"act": "face", "actor": "girl", "mood": "害羞", "place": "garden"},
+    "4": {"act": "message", "actor": "boy", "partnerMood": "微笑", "place": "room", "size": "中景"},
+    "5": {"act": "five", "place": "city", "size": "全景"},
+    "6": {
+      "act": "lean", "on": "肩", "place": "shore", "size": "全景", "light": "night",
+      "life": ["reflection", "tide", "reeds", "fireflies"]
+    }
+  }
+}

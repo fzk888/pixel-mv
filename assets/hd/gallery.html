@@ -20,7 +20,7 @@ img{width:100%;height:165px;object-fit:contain;display:block;padding-bottom:6px}
 <option value="shoulder">抬手 → 搭肩 → 靠近</option>
 <option value="highFive">击掌 · 同伴与小狗</option>
 <option value="stride">迈步 · 双人错步</option>
-<option value="sprint">跑步 · 迎面而来</option>
+<option value="sprint">跑步 · 并肩追风</option>
 <option value="message">消息 → 抬眼 → 回复</option>
 <option value="expression">双人表情 · 错开回应</option>
 <option value="letter">信使 · 开封与起飞</option>
@@ -56,7 +56,7 @@ let playing=true,last=0,seconds=0;
 function play(on){playing=on;$('play').textContent=on?'暂停':'播放'}
 $('play').onclick=()=>play(!playing);
 $('seek').oninput=()=>{play(false);seconds=+$('seek').value;paint()};
-$('scene').onchange=()=>{seconds=0;play(true)};
+$('scene').onchange=()=>{seconds=0;$('seek').max=$('scene').value==='sprint'?2.4:3.6;play(true)};
 function preview(scene){
   const demo={
     handoff:['classic','garden','dusk',.51],shoulder:['winter','sky','night',.36],
@@ -70,16 +70,16 @@ function preview(scene){
   const [style,place,light,scale]=demo;
   let layers=[{motion:scene,keys:[[0,480,418,scale]]}];
   if(scene==='expression')layers=[
-    {sprite:'表情/男生-07-疑惑',changes:[[.73,'表情/男生-05-惊讶'],[1.83,'表情/男生-03-害羞'],[2.88,'表情/男生-02-大笑']],keys:[[0,339,554,1.01]]},
-    {sprite:'表情/女生-06-期待',changes:[[.35,'表情/女生-04-眨眼'],[1.23,'表情/女生-02-大笑'],[2.57,'表情/女生-01-微笑']],keys:[[0,666,562,1.02]]}
+    {sprite:'表情/男生-01-微笑',face:[[0,'疑惑'],[.73,'惊讶'],[1.83,'害羞'],[2.88,'大笑']],gaze:[[0,0],[.29,1],[1.85,-1]],keys:[[0,333,554,1.01]]},
+    {sprite:'表情/女生-01-微笑',face:[[0,'期待'],[.35,'眨眼'],[1.23,'大笑'],[2.57,'微笑']],gaze:[[0,-1]],keys:[[0,666,562,1.02]]}
   ];
   if(scene==='stride')layers=[
-    {motion:scene,keys:[[0,326,397,scale]],duration:3.6},
-    {motion:scene,role:'girl',keys:[[0,591,445,scale+.04]],duration:3.6,hit:1.57}
+    {motion:scene,keys:[[0,326,397,scale]],offset:-.52},
+    {motion:scene,role:'girl',keys:[[0,602,445,scale+.04]],offset:-.69}
   ];
   if(scene==='sprint')layers=[
-    {motion:scene,keys:[[0,303,397,scale]],speed:.35,offset:.5},
-    {motion:scene,role:'girl',flip:true,keys:[[0,662,445,scale+.04]],speed:.35,offset:.5}
+    {motion:scene,keys:[[0,319,397,scale]],speed:.92},
+    {motion:scene,role:'girl',keys:[[0,627,445,scale+.04]],speed:.92,offset:-.12}
   ];
   if(scene==='message')layers=[
     {motion:scene,keys:[[0,343,419,scale]]},
@@ -88,15 +88,15 @@ function preview(scene){
   if(scene==='highFive')layers=[
     {sprite:'配角/01-眼镜男生-扶包',changes:[[1.07,'配角/01-眼镜男生-挥手']],shadow:true,keys:[[0,218,395,.29]]},
     ...layers,
-    {sprite:'配角/06-柯基-歪头',changes:[[1.33,'配角/06-柯基-奔跑']],shadow:true,
-      keys:[[0,755,437,.23],[1.33,755,437,.23],[1.63,696,381,.23],[1.91,642,437,.23],[2.45,438,449,.23],[3.6,-80,456,.23]]}
+    {sprite:'配角/06-柯基-歪头',until:1.33,shadow:true,keys:[[0,755,437,.23]]},
+    {motion:'dog',at:1.33,flip:true,offset:1.65,speed:1.18,keys:[[0,750,441,.23],[.39,750,465,.23]]}
   ];
-  return {start:0,end:3.6,focus:.5,move:'push',hd:{layers,stage:{style,place,light,seed:739,weather:style==='winter'?'snow':''}}};
+  return {start:0,end:scene==='sprint'?2.4:3.6,focus:.5,move:'push',hd:{layers,stage:{style,place,light,seed:739,weather:style==='winter'?'snow':''}}};
 }
 $('hit').onclick=()=>{
   play(false);
   const name=$('scene').value;
-  seconds=({classic:1.58,coast:.9,album:1.1,y2k:1.6,expression:1.84,stride:1.8,sprint:2}[name]??data.rigs.motions[name]?.hit??1);
+  seconds=({classic:1.58,coast:.9,album:1.1,y2k:1.6,expression:1.84,stride:1.8,sprint:1.3}[name]??data.rigs.motions[name]?.hit??1);
   paint();
 };
 function paint(){
@@ -108,7 +108,7 @@ function paint(){
   else PixelHD.demo(g,scene,seconds);
 }
 function tick(now){
-  if(playing){seconds=(seconds+(now-last)/1000)%3.6;paint()}
+  if(playing){seconds=(seconds+(now-last)/1000)%Number($('seek').max);paint()}
   last=now;requestAnimationFrame(tick)
 }
 const examples=Array.from($('scene').options,o=>preview(o.value)?.hd.layers||[]).flat();

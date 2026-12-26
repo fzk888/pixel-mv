@@ -6,7 +6,7 @@ const ink='#291522',cream='#fff3df'
 const green=['#006877','#1b959e','#004758','#ffe3ad']
 const peach=['#ee655a','#ff9981','#b73747','#ffe5c7']
 function together(g,images,A,T){
- const {D,L,O,E,R,at,clip,grad,l}=A
+ const {P,D,L,O,E,R,at,clip,grad,l}=A
  const k=(...points)=>track(T,...points)
  const blend=(a,b,t)=>a+(b-a)*t
  const kneel=k(1.13,0,1.35,.31,1.67,1,1.79,.96,1.92,1)
@@ -36,9 +36,10 @@ function together(g,images,A,T){
   },rot,1)
  }
  function leg(x,y,X,Y,foot,floor,rot,left=false){
-  const p='M'+[x,y-10]+'Q'+[x,y+18,X,Y]+'Q'+[X+(foot-X)*.47-4,Y+(floor-35-Y)*.47+4,foot,floor-35]
+  const shoeY=floor-28-29*Math.abs(sin(rot*PI/180))
+  const p='M'+[x,y-10]+'Q'+[x,y+18,X,Y]+'Q'+[X+(foot-X)*.47-4,Y+(shoeY-19-Y)*.47+4,foot,shoeY-19]
   volume(p,['#4c2d45','#724461','#332035'],76)
-  shoe(foot,floor-24,rot,left)
+  shoe(foot,shoeY,rot,left)
  }
  function skin(x,y,w,h,tone){
   g.save();g.translate(x,y);g.scale(w,h)
@@ -106,16 +107,11 @@ function together(g,images,A,T){
    g.translate(-649,-455)
    D('M551 435Q483 413 490 318Q497 247 567 213Q598 199 625 201L693 267L607 413Z',grad(235,436,'#a54e40','#692931','#3f1a2b'),8,ink)
    clip('M518 278L531 251L553 223L598 175H795V438L724 428L675 444L628 458L579 465L542 451L517 419L515 386L519 360L514 308Z',()=>g.drawImage(images.lean,0,0))
+   P('M519 418L534 441L543 454L522 437Z','#351b26')
    if(T>1.26&&T<2.34){
-    for(let [x,y,w] of [[568,405,17],[650,371,21]]){
-     at(x,y,1,()=>{
-      skin(0,6,w+22,24,'#ffddc5')
-      R(-w,-17,2*w,36,'#fff7e9',11)
-      R(-w+1,-17,w*1.49,34,grad(-17,18,'#1f1018','#5b2824'),8,ink,2)
-      L('M'+[-w,-13]+'q'+[w,-12,w*2+2,0]+'l4 -4',ink,7)
-      O(-2,-8,5,'#fff');O(-6,10,2.5,'#f89f72')
-     },-20)
-    }
+    P('M530 400L585 390L591 409Q575 423 549 433L538 424Z M620 375L669 353L683 364L683 381Q654 399 620 391Z','#ffd5bd')
+    HDMotion.openEye(g,A,564,406,43,-20,-1,-4)
+    HDMotion.openEye(g,A,652,373,49,-20,1,-4)
    }
   },tilt)
  }
@@ -129,30 +125,38 @@ function together(g,images,A,T){
  const settleM=ramp(T,1.27,1.8),settleF=ramp(T,1.36,1.9)
  const mL=380-42*ramp(T,1.11,1.43), mR=467-12*settleM
  const fL=558+45*settleF,fR=650+145*settleF+22*step
- const raised=()=>leg(mx+31,my,mx+34+66*kneel+49*bendM,584-18*kneel,mR,730+12*settleM,-3+8*kneel)
+ const raised=()=>leg(mx+31,my,mx+34+66*kneel+49*bendM,584-18*kneel,mR,730,-3+8*kneel)
  if(kneel<.52)raised()
  leg(fx+19,fy,fx+37+61*settleF-12*step,591+40*settleF-17*step,fR,729-53*step,-22*step+17*settleF)
- leg(mx-23,my,mx-45-51*settleM-32*bendM,584+46*settleM,mL+7*settleM,730+5*kneel,-16*settleM,true)
- const crossed=()=>leg(fx-20,fy,fx-17-60*settleF-20*bendF,590+60*settleF,fL+102*settleF,730+8*sit,12*settleF)
+ leg(mx-23,my,mx-45-51*settleM-32*bendM,584+46*settleM,mL+7*settleM,730,-16*settleM,true)
+ const crossed=()=>leg(fx-20,fy,fx-17-60*settleF-20*bendF,590+60*settleF,fL+102*settleF,730,12*settleF)
  if(sit<.68)crossed()
+ // The inside arms slide into view past the coats before turning forward.
+ const letGo=ramp(T,1.01,1.51)
+ const reach=ramp(T,.14,.56)*(1-letGo)
+ function insideBoy(){
+  const swing=ramp(T,1.09,1.32),fold=ramp(T,1.32,1.56)
+  arm([a+45,b+34],[a+18+99*swing+20*fold,b+70+12*fold],
+      [a+4+100*swing-21*fold,b+78+12*swing-33*fold],green,1,92+27*fold)
+ }
+ function insideGirl(){
+  const swing=ramp(T,1.11,1.35),fold=ramp(T,1.35,1.58)
+  arm([c+39,d+28],[c+18+65*swing-24*fold,d+64],
+      [c+6+68*swing-43*fold,d+90-6*fold],peach,1,88+15*fold)
+ }
+ if(T<1.32)insideBoy()
+ if(T<1.35)insideGirl()
  torso(false,a,b,mx,my)
  torso(true,c,d,fx,fy)
  if(kneel>=.52)raised()
  if(sit>=.68)crossed()
- const letGo=ramp(T,1.01,1.51)
- const reach=ramp(T,0.14,0.56)*(1-letGo)
- // Far hands come around to the front as the two bodies turn toward the camera.
- if(letGo>.37){
-  const p=ramp(T,1.06,1.55)
-  const elbowUp=ramp(T,1.29,1.5)
-  arm([a+32,b+34],[a+54+83*p,b+71+11*p],[a+31+p*52,b+32+25*elbowUp],green,1,98+21*p)
-  arm([c+41,d+28],[c+59,d+64],[c+40-9*p,d+96-12*p],peach,1,97+6*p)
- }
+ if(T>=1.32)insideBoy()
+ if(T>=1.35)insideGirl()
  // The front arms go around the partner, then return to supporting the body.
  const gx=blend(c-41,a+22,reach),gy=blend(d+85,b+103,reach)
  arm([c-32,d+35],[blend(c-53,c-61,reach),d+65+50*reach],[gx,gy],peach,-1,71+110*reach)
  const brace=ramp(T,1.25,1.84)
- const bx=blend(a-86-44*brace,c-27,reach),by=blend(b+114+80*brace,d+31,reach)
+ const bx=blend(a-86-44*brace,c-27,reach),by=blend(b+114+66*brace,d+31,reach)
  arm([a-44,b+34],[blend(a-82,a+15,reach),b+83-16*reach],[bx,by],green,1,blend(103+59*brace,2,reach),brace>.65)
  girlHead()
  boyHead()

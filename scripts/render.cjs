@@ -8,13 +8,13 @@ const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 const { parseArgs } = require('node:util');
 
-const keys = ['page', 'out', 'audio', 'from', 'to', 'fps', 'width', 'height', 'chrome', 'audio-mode', 'trace'];
+const keys = ['page', 'out', 'audio', 'from', 'to', 'fps', 'width', 'height', 'chrome', 'audio-mode', 'trace', 'framing'];
 const { values: args } = parseArgs({ options: {
   cover: {type:'boolean'},
   ...Object.fromEntries(keys.map(key => [key, {type:'string'}]))
 }});
 async function main() {
-  if (!args.page || !args.out || !(args.cover ? /\.png$/i : /\.mp4$/i).test(args.out)) {
+  if (!args.page || !args.out || (!args.framing && !(args.cover ? /\.png$/i : /\.mp4$/i).test(args.out))) {
     throw Error('Use --page index.html --out video.mp4 [--audio local-file] [--from 0 --to 10] or --page index.html --cover --out cover.png');
   }
   const output = path.resolve(args.out);
@@ -26,14 +26,9 @@ async function main() {
   if (![width, height, fps].every(n => Number.isInteger(n) && n > 0) || width % 2 || height % 2) {
     throw Error('Use positive integer fps and even dimensions');
   }
-  const puppeteer = require(require.resolve('puppeteer-core', {paths: [process.cwd()]}));
-  const executablePath = args.chrome || process.env.CHROME_PATH ||
-    ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium',
-     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => fs.existsSync(p));
-  if (!executablePath) throw Error('Set --chrome to the browser executable');
   const pageUrl = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(args.page)
     ? args.page : pathToFileURL(path.resolve(args.page)).href;
-  const browser = await puppeteer.launch({executablePath, headless: true});
+  const browser = await require('./browser.cjs')(args.chrome);
   let ff;
   try {
     const page = await browser.newPage();
@@ -67,6 +62,11 @@ async function main() {
     }
     const frameCount = Math.ceil((end - start) * fps - 1e-7);
     if (!frameCount) throw Error('No frames');
+    if (args.framing) {
+      await require('./framing.cjs')(page, args.framing, output, start, frameCount, fps);
+      if (pageError) throw pageError;
+      return;
+    }
     const options = ['-v','error','-n','-f','image2pipe','-framerate',String(fps),'-vcodec','png','-i','pipe:0'];
     if (args.audio) {
       const source = path.resolve(args.audio);

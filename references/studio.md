@@ -1,4 +1,4 @@
-# Pixel MV 3.0 运行手册
+# Pixel MV 3.2 运行手册
 
 [高清图鉴、跨镜动作、紧凑字时和字幕复核](hd.md)适用于五种画风。新工程默认高清，可明确写 `--hd`。要用原版像素人物与下文的专用场面，加 `--legacy`。已有工程继续使用原网页，换版时另建工程并迁移手排内容。
 
@@ -78,7 +78,7 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 <a id="cast"></a>
 ## 双主角动作图鉴
 
-运行 `python scripts/gallery.py ../studio/高清图鉴.html --style hd` 查看 3.0 高清表演。在[高清编排手册](hd.md)查连续动作、表情切换、图层与跨镜时钟。下表及后面的经典包接口用于 `--legacy`。
+运行 `python scripts/gallery.py ../studio/高清图鉴.html --style hd` 查看高清原画，用 `--style studio` 自由排练和保存分镜。在[高清编排手册](hd.md)查连续动作、表情切换、图层与跨镜时钟。下表及后面的经典包接口用于 `--legacy`。
 
 下表为经典动作。在技能目录运行 `python scripts/gallery.py cast.html`，海风夏装改用 `python scripts/gallery.py coast.html --style coast`，输出文件需用新名字。浏览器直接打开生成的 HTML，原画和播放器都在里面。可选角色、搜动作、暂停逐帧、镜像、切换背景，也可另存透明单帧或三帧横排图。图鉴循环预览，MV 中走跑按时长循环，其他动作在一镜内依次播放并停在最后一帧。
 
@@ -96,7 +96,7 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 <a id="actions"></a>
 ## 内置动作与扩展
 
-3.0 高清工程的分镜在 `web/timeline.json`。逐镜改 `hd.stage`、`hd.layers` 和 `hd.camera`，不要只改动作名。`review.md` 每次重建，手工批注另存。详见[高清镜头示例](hd.md#在镜头上排表演)。
+新建高清工程可用 `--direction 分镜.json` 按句编排，见[动作、反应与自绘道具](acting.md)。生成后使用 `--resume` 读 `web/timeline.json`，逐镜改 `hd.stage`、`hd.layers` 和 `hd.camera`。`review.md` 每次重建，手工批注另存。详见[高清镜头示例](hd.md#在镜头上排表演)。
 
 ### 原版像素接口
 
@@ -152,7 +152,7 @@ customActions.post = ({g, u, sprite, glow, box}) => {
 
 ## 成片复核
 
-- 3.0 高清工程还会输出 `performance.json` 和有接触时的 `contacts-*.jpg`。核查焦点、退场、跨镜连续性、接触与遮挡，按[复核说明](hd.md#check)检查歌词变色与代码封面。
+- 高清工程还会输出 `performance.json`，有对应表演时生成 `motion-*.jpg` 和 `contacts-*.jpg`。核查焦点、退场、跨镜连续性、接触与遮挡，按[复核说明](hd.md#check)检查歌词变色与代码封面。
 
 - 五种画风都能用 [分频动画和可选视觉回环](y2k.md)。新建工程会按当前音源生成 web/spectrum.json。旧工程 --resume 保留原版渲染器，想用新版功能可在空目录 --restyle-from，手工镜头和扩展需单独迁移。
 - 除按时间抽样的 sheet 外，storyboard-*.jpg 按实际输出帧为每个可见镜头选一张中间帧，每页最多 24 镜。storyboard.json 记录镜号、片内帧号和全曲时间。用它做封面参考，检查遮挡时仍要连看首中尾。

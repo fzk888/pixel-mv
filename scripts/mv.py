@@ -1,4 +1,4 @@
-"""Pixel MV 3.0: build an editable project, preview, export and inspect it."""
+"""Pixel MV 3.2: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -67,6 +67,12 @@ def direct(args, info, cues, title, style, locked=False):
     options = dict(style=style, locked=locked)
     if not args.legacy:
         options["environment"] = args.environment
+        if args.direction:
+            info["direction"]=json.loads(args.direction.read_text(encoding="utf-8-sig"))
+        elif not locked or not info.get("direction"):
+            info["direction"]={"cues":{}, "props":{}}
+    else:
+        info.pop("direction",None)
     return (plan if args.legacy else hd.plan)(
         info, cues, title, args.mode or "auto", args.bpm, args.offset or 0, **options)
 
@@ -80,12 +86,17 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     for name in ["pixel-mv.js", "custom.js", "stage.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
-    info.update(version="3.0", style=style, castPack=cast if legacy else "hd")
+    info.update(version="3.2", style=style, castPack=cast if legacy else "hd")
     if legacy:
         shutil.copy2(assets/"actors.js", web/"actors.js")
         shutil.copytree(pack/"motion", web/"motion")
     else:
-        shutil.copytree(assets/"hd", web/"hd", ignore=shutil.ignore_patterns("gallery.html"))
+        shutil.copytree(assets/"hd", web/"hd", ignore=shutil.ignore_patterns("gallery.html","lab.html"))
+        notes=info["direction"]
+        save(folder/"direction.json",{"props":notes.get("props",{}),"cues":{
+             str(i):notes.get("cues",{}).get(str(i),{}) for i in range(1,len(info["cues"])+1)}})
+        if notes.get("props"):
+            save(web/"hd"/"rigs.json",{**hd.RIGS,"props":{**hd.RIGS["props"],**notes["props"]}})
         tags = ''.join(f'<script src="hd/{name}.js"></script>'
                        for name in hd.SCRIPTS)
         html = html.replace('<script src="actors.js"></script>', tags)
@@ -230,10 +241,14 @@ def inspect(info, folder, fps=30):
         rigs=json.loads((stage/"rigs.json").read_text(encoding="utf-8"))
         catalog=json.loads((stage/"catalog.json").read_text(encoding="utf-8"))
         seen=set()
-        actions={(s["hd"].get("origin",s["start"]),i,v["motion"]) for s in shots if "hd" in s
-                 for i,v in enumerate(s["hd"]["layers"]) if "motion" in v}
+        issues.extend(hd.review_direction(info))
+        actions={(s["hd"].get("origin",s["start"]),i,v.get("motion"),v.get("pose")) for s in shots if "hd" in s
+                 for i,v in enumerate(s["hd"]["layers"]) if "motion" in v or "pose" in v}
         changes={(s["hd"].get("origin",s["start"]),i,at,name) for s in shots if "hd" in s
-                 for i,v in enumerate(s["hd"]["layers"]) for at,name in v.get("changes",())}
+                 for i,v in enumerate(s["hd"]["layers"]) for at,name,*_ in v.get("changes",[])+v.get("face",[])[1:]}
+        changes.update((s["hd"].get("origin",s["start"]),i,"partner",at,name)
+                       for s in shots if "hd" in s for i,v in enumerate(s["hd"]["layers"])
+                       for at,name,*_ in v.get("partner",{}).get("face",[])[1:])
         rows.append(f'高清连续动作 {len(actions)} 段 · 表情与整姿变化 {len(changes)} 次 · 切镜复用的动作只计一次')
     if event_count:
         rows.append(f'镜内反馈 {event_count} 个，单独计算，不增加切镜数')
@@ -269,8 +284,6 @@ def inspect(info, folder, fps=30):
                 raise ValueError(f"Invalid event at {s['start']}s")
         if s.get("replacedTransition"):
             issues.append(f'{s["start"]:.2f}s 自定义转场 {s["replacedTransition"]} 暂用直切，按新画风重设')
-        if s.get("needsDirection"):
-            issues.append(f'{s["start"]:.2f}s 待设计，依据歌词或相邻动作安排')
         # Album and winter scenes own their framing. A different generic focus is still the same composition.
         key = (s["action"],) if style in ("album", "winter") else (s["action"],s["bg"],s["size"],s["focus"],s.get("castHeight"))
         if use_hd:
@@ -279,7 +292,12 @@ def inspect(info, folder, fps=30):
             issues.append(f'{s["start"]:.2f}s 与 {used[key]:.2f}s 构图相似，重画或换机位')
         used[key] = s["start"]
         continued = use_hd and i and s["hd"].get("origin",s["start"])==shots[i-1]["hd"].get("origin",shots[i-1]["start"])
-        if i and not continued and s["action"]==shots[i-1]["action"] and s["action"]!="instrumental":
+        if s.get("needsDirection") and not (continued and shots[i-1].get("needsDirection") and
+                                            shots[i-1].get("directionIssue")==s.get("directionIssue")):
+            issues.append(f'{s["start"]:.2f}s 待设计，'+s.get("directionIssue","依据歌词或相邻动作安排"))
+        if (i and not continued and s["action"]==shots[i-1]["action"] and s["action"] not in ("instrumental","environment")
+                and (not use_hd or [v.get("motion") for v in s["hd"]["layers"]]==
+                     [v.get("motion") for v in shots[i-1]["hd"]["layers"]])):
             issues.append(f'{s["start"]:.2f}s 连续同动作，检查是否真的推进')
         line = cues[s["cue"]]["text"].replace("|","／") if s["cue"] is not None else "—"
         word = s.get("keyword", "")
@@ -288,8 +306,37 @@ def inspect(info, folder, fps=30):
         action=s["action"]
         if use_hd:
             layers=s["hd"]["layers"]
-            cast="、".join(str(v.get("motion",v.get("sprite"))) for v in layers)
-            action=("续演 " if continued else "")+(cast or action)
+            actors=[]
+            changes=[]
+            for layer in layers:
+                name=layer.get("pose") or layer.get("act",layer.get("motion",layer.get("sprite")))
+                if layer.get("prop"):
+                    name+=f'/{layer["prop"]}'
+                role={"girl":"女","boy":"男"}.get(layer.get("role"),"")
+                if layer.get("face"):
+                    if name.startswith("表情/"):
+                        name=name.split("/")[1].split("-")[0]
+                    name+=" "+"→".join(k[1] for k in layer["face"])
+                    if layer.get("partner",{}).get("face"):
+                        name+=" / 对方 "+"→".join(k[1] for k in layer["partner"]["face"])
+                    for who,actor in ((role or name.split()[0],layer),("对方",layer.get("partner",{}))):
+                        if "gesture" in actor:
+                            at,gesture=actor["gesture"]
+                            at+=s["hd"].get("origin",s["start"])+layer.get("at",0)
+                            if s["start"]<=at<s["end"]:
+                                changes.append((at,f"{at:.2f}s {who} {gesture}"))
+                actors.append(role+name)
+            shot_view=s["hd"].get("view","")
+            stage_info=s["hd"].get("stage",{})
+            if stage_info.get("frontage"):
+                shot_view+=" "+stage_info["frontage"]
+            for prop in ("climate","lighting"):
+                for at,value in stage_info.get(prop,{}).get("changes",[]):
+                    if s["start"]<=at<s["end"]:
+                        changes.append((at,f"{at:.2f}s {value or '转晴'}"))
+            action=("续演 " if continued else "")+("、".join(actors) or action)+" "+shot_view
+            if changes:
+                action+=" · "+"、".join(label for _,label in sorted(changes))
         table.append(f'|{s["start"]:.2f}–{s["end"]:.2f}|{s.get("pace","—")}|{line}|{word}|{action}|{s["bg"]}|{s["size"]}|{s["move"]}|{s["transition"]}|')
     rows += ["- "+m for m in issues]+table
     (folder/"review.md").write_text("\n".join(rows)+"\n", encoding="utf-8")
@@ -356,6 +403,12 @@ def audit_video(output, review, info, start, end, fps, source, copy):
             still.append(round(float(left),2))
         if s["hero"] and right-left>=(2/fps if fast else .45):
             at = left+(right-left)*.63
+            hd=s.get("hd")
+            if hd and hd["layers"]:
+                layer=hd["layers"][0]
+                impact=hd.get("origin",s["start"])+layer.get("at",0)+layer.get("hit",0)
+                if layer.get("act") and left+.18<=impact<right-.08:
+                    at=impact+.07
             subprocess.run(["ffmpeg","-v","error","-ss",str(at-start),"-i",str(output),
                 "-frames:v","1","-update","1",str(review/f"hero-{i+1}.png")],check=True)
             highlights.append(round(float(at),2))
@@ -372,6 +425,7 @@ def main():
     p.add_argument("--project", required=True, type=Path)
     p.add_argument("--audio", type=Path)
     p.add_argument("--title")
+    p.add_argument("--direction", type=Path, help="Per-lyric acting and prop design JSON for a new HD project")
     p.add_argument("--mode", choices=["auto","narrative","beat","mixed"], help="New projects default to auto")
     p.add_argument("--bpm", type=float, help="Override the cutting grid tempo")
     p.add_argument("--offset", type=float, help="Time of a main beat in seconds, with --bpm")
@@ -390,6 +444,7 @@ def main():
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--plan-only", action="store_true")
     mode.add_argument("--preview", action="store_true")
+    mode.add_argument("--framing", action="store_true", help="Sample three moments per shot into a new --out directory, without encoding video")
     mode.add_argument("--cover", action="store_true", help="Compose a standalone portrait cover for a 2.3+ project")
     p.add_argument("--out", type=Path)
     p.add_argument("--chrome")
@@ -412,14 +467,16 @@ def main():
     if (args.hd or args.legacy) and args.resume:
         p.error("Resume preserves the project renderer. Use --restyle-from for a new project.")
     web = folder/"web"
-    output = args.out.resolve() if args.out else folder/("cover.png" if args.cover else "draft.mp4")
+    output = args.out.resolve() if args.out else folder/("framing" if args.framing else "cover.png" if args.cover else "draft.mp4")
     review = output.with_suffix(".review")
     if args.cover and (args.to is not None or args.start or output.suffix.lower() != ".png"):
         p.error("Use --cover with a PNG output and no clip range")
-    if not args.plan_only and not args.preview and (output.exists() or (not args.cover and review.exists())):
+    if not args.plan_only and not args.preview and (output.exists() or (not args.cover and not args.framing and review.exists())):
         p.error("Use a new --out filename")
     if args.environment and (args.resume or (args.legacy and args.style not in (None,"classic"))):
         p.error("--environment supports new HD projects and --legacy --style classic.")
+    if args.direction and (args.resume or args.legacy):
+        p.error("--direction builds HD shots. Use a new --project, optionally with --restyle-from.")
     if args.resume and args.loop:
         p.error("Edit visualLoop in the project timeline when resuming.")
     if args.resume and args.style:
@@ -435,7 +492,7 @@ def main():
             p.error("Reuse the source timeline without analysis options.")
         source_info = json.loads((base/"source.json").read_text(encoding="utf-8"))
         source = (args.audio or Path(source_info["file"])).resolve()
-        if not (args.cover and args.resume) and source.stat().st_size != source_info["bytes"]:
+        if not (args.resume and (args.cover or args.framing)) and source.stat().st_size != source_info["bytes"]:
             p.error("Audio size changed. Use the same recording or start a new project.")
         info = json.loads((base/"web/timeline.json").read_text(encoding="utf-8-sig"))
         if args.restyle_from:
@@ -491,17 +548,21 @@ def main():
         if args.cover:
             command.append("--cover")
         else:
-            command += ["--audio", str(source), "--width", str(args.width), "--height", str(args.width*9//16),
+            command += ["--width", str(args.width), "--height", str(args.width*9//16),
                         "--from", str(args.start), "--to", str(end), "--fps", str(args.fps)]
-            copy = args.start == 0 and end == info["duration"] and can_copy(source, end)
-            if copy:
-                command += ["--audio-mode", "copy"]
+            if args.framing:
+                command += ["--framing", str(web/"timeline.json")]
+            else:
+                command += ["--audio", str(source)]
+                copy = args.start == 0 and end == info["duration"] and can_copy(source, end)
+                if copy:
+                    command += ["--audio-mode", "copy"]
         if args.chrome:
             command += ["--chrome",args.chrome]
         trace = None
         with tempfile.TemporaryDirectory(dir=folder) as scratch:
             frames = Path(scratch)/"frames.json"
-            if info.get("castPack") == "hd" and not args.cover:
+            if info.get("castPack") == "hd" and not (args.cover or args.framing):
                 command += ["--trace",str(frames)]
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
@@ -510,7 +571,7 @@ def main():
                     trace=json.loads(frames.read_text(encoding="utf-8"))
             finally:
                 server.shutdown()
-    if args.cover:
+    if args.cover or args.framing:
         return
     rapid = any(s.get("pace")=="beat" and s["start"]<end and s["end"]>args.start for s in info["shots"])
     step = ("0.2" if rapid else "0.5") if end-args.start <= 25 else ("0.5" if rapid else "3")

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>像素 MV · 表演排练 3.2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f4ec;color:#183b43;font:15px system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(100% - 32px,1024px);margin:24px auto}
+header,nav,footer{display:flex;gap:9px;align-items:center;flex-wrap:wrap}h1{font-size:22px;margin:0 auto 0 0}
+b{font:700 13px monospace;color:#ca542d;letter-spacing:1px}button,select{font:inherit;color:inherit;cursor:pointer;background:transparent;padding:8px 13px;border:1px solid #b6c5ba;border-radius:9px}
+button:hover,select:hover{background:#e4ebe4}button[aria-pressed=true],#play{background:#12635c;color:white;border-color:#12635c}
+canvas{display:block;width:100%;height:auto;box-shadow:0 8px 20px #1d513c15;border-radius:12px;margin:16px 0;background:#badad4}
+input{flex:1;min-width:80px;accent-color:#dc6132}output{font:14px monospace}footer{margin:16px 0;border-top:1px solid #c7d2cb;padding-top:14px}
+span{margin-left:auto}#detail{color:#48665c;line-height:1.7}#tools{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-width:700px){main{width:calc(100% - 20px);margin:12px auto}header nav{width:100%}button,select{padding:7px 9px}nav{gap:5px}body{font-size:13px}span{margin:0}output{font-size:11px}}
+</style>
+<main>
+<header><h1><b>PIXEL MV / 3.2</b>　表演图鉴</h1><nav id="tabs"></nav></header>
+<canvas width="1920" height="1080" id="video"></canvas>
+<nav><button id="play">暂停</button><button id="prev" aria-label="上一帧">−1 帧</button><button id="next" aria-label="下一帧">+1 帧</button><input id="seek" aria-label="播放进度" type="range" step="1" value="0" min="0"><output id="clock"></output><select id="speed" aria-label="播放速度"><option value="1">原速</option><option value=".5">半速</option><option value=".25">¼ 速</option></select></nav>
+<footer><div id="tools"></div><span id="note"></span></footer>
+<p id="detail">正在装入角色…</p></main>
+<script>/* embedded kit */</script>
+<script>
+const $=id=>document.getElementById(id),data=HDData,video=$('video'),query=new URLSearchParams(location.search)
+const {ramp}=HDMotion
+window.customActions={}
+const layer=(motion,x,y,z,options={})=>({motion,keys:[[0,x,y,z]],...options})
+const object=(prop,x,y,z,more={})=>layer('object',x,y,z,{prop,...more})
+const sprite=(sprite,x,y,z,more={})=>({sprite,keys:[[0,x,y,z]],...more})
+const face=(role,x,keys,options={})=>sprite('表情/'+role+'-01-微笑',x,551,1.08,{face:keys,...options})
+function scene(start,end,label,place,layers,options={}){
+ const {style='coast',light='day',life,weather='',move='push',seed=197,origin=start,camera,front,enter,focus=.5}=options
+ return {start,end,label,move,focus,enter,hd:{origin,camera,layers,front,stage:{style,place,light,life,seed,weather}}}
+}
+const roles=['男生','女生']
+const cat=(x,y,z)=>sprite('配角/05-橘猫-端坐',x,y,z,{shadow:true})
+const paper=layer('catch',686,443,.52,{role:'girl',gust:true,duration:2.5,hit:1.38})
+const runner=layer('sprint',433,422,.42,{duration:1.4})
+const landing=[paper,cat(323,431,.23)]
+const hello=[layer('wave',298,430,.43),layer('wave',653,429,.42,{role:'girl',offset:-.27})]
+const cheers=[layer('highFive',495,428,.45,{duration:2.5,hit:1.16}),sprite('配角/01-眼镜男生-扶包',202,425,.32,{changes:[[1.31,'配角/01-眼镜男生-挥手']]}),
+  sprite('配角/06-柯基-歪头',760,436,.23,{until:1.39,shadow:true,keys:[[0,760,436,.23],[1.15,760,436,.23],[1.38,756,436,.214,-6]]}),
+  layer('dog',750,441,.23,{at:1.39,flip:true,speed:1.12,offset:1.65,keys:[[0,750,441,.23],[.39,750,462,.23]]})]
+const orange=cat(508,436,.49)
+orange.flip=true
+orange.changes=[[.55,'配角/05-橘猫-扑跳'],[1.08,'配角/05-橘猫-端坐']]
+orange.keys=[[0,498,436,.42],[.51,498,437,.4],[.79,421,349,.43,-12],[1.06,337,455,.43,3],[1.08,337,437,.39,3],[1.26,337,437,.42]]
+customActions.breeze=({art:A,time:t})=>{
+ for(let j=0;j<4;j++){
+  const x=(t*540+j*353)%1350-260,y=139+j*72
+  A.L('M'+[x,y]+'q54 13 107 0t98 0','#fffef3ab',3)
+ }
+}
+customActions.thought=({art:A,age:t})=>{
+ const s=ramp(t,.27,.52)
+ if(s>0)A.at(670,159,s,()=>{
+  A.D('M-32 -19Q-29 -48 7 -44Q42 -42 40 -11Q40 8 16 17L16 27H-8V8Q-6 3 6 -5Q19 -21 6 -24Q-6 -28 -11 -13Z','#ffbf4d',4)
+  A.O(3,44,10,'#ffbf4d','#382747',4)
+ },12*Math.sin(6*t))
+}
+customActions.flash=({art:A,age:t})=>A.R(-20,-20,1000,580,'rgba(255,250,231,'+Math.max(0,1-Math.abs(t-1.6)*6)+')')
+customActions.stamp=({art:A,g,age:t})=>{
+ const k=ramp(t,.12,.51)
+ if(k)A.at(775,117,k,()=>{HDProps(g,A,t,'plane');A.sparkle(70,-21,10)},-18)
+}
+const reel=[
+ scene(0,1.4,'海风吹起','shore',[object('pinwheel',473,466,2.04),object('pinwheel',184,487,.98),object('pinwheel',810,464,1.31)],{life:['tide','bunting'],front:'breeze'}),
+ scene(1.4,2.7,'风车把画面转开','sky',[object('plane',0,0,1,{keys:[[0,147,376,.66,-16],[.42,319,252,1.05,-22],[.96,636,397,1.93,14],[1.3,831,238,.83,-19]]})],{enter:'fan',front:'breeze',move:'left'}),
+ scene(2.7,4.1,'追上纸飞机','street',[runner,object('plane',600,186,.75,{keys:[[0,373,208,.89,-12],[1.4,856,186,.73,8]]})],{enter:'fold',life:['walkers','bunting'],front:'breeze',move:'right'}),
+ scene(4.1,5.2,'听见风声','burst',[face('女生',439,[[0,'平静'],[.39,'惊讶'],[.95,'期待',.36]],{gaze:[[0,0],[.27,-1]],blinks:[.15]})],{front:'thought'}),
+ scene(5.2,6.4,'小猫先发现了它','shore',landing,{move:'left'}),
+ scene(6.4,7.7,'接住','shore',landing,{origin:5.2,camera:[613,265,1.34],move:'pull'}),
+ scene(7.7,9,'猫咪也想玩','garden',[orange,object('plane',446,267,.86,{keys:[[0,654,219,.79,-3],[.58,397,220,.91,12],[.82,310,247,.94,-3],[1.3,130,192,.83,26]],flip:true})],{life:['petals']}),
+ scene(9,9.9,'一秒无语','burst',[face('男生',452,[[0,'惊讶'],[.31,'无语'],[.87,'赌气']],{gaze:[[0,-1],[.32,1]]})],{style:'classic',light:'dusk'}),
+ scene(9.9,11.9,'她先笑了','garden',[
+   face('男生',302,[[0,'赌气'],[.54,'疑惑'],[1.16,'微笑'],[1.66,'大笑']],{gaze:[[0,-1],[.46,1]],blinks:[.92]}),
+   face('女生',649,[[0,'微笑'],[.43,'眨眼'],[.9,'微笑'],[1.38,'大笑']],{gaze:[[0,-1],[.84,-.7]],blinks:[]})
+ ],{life:['petals'],move:'pull'}),
+ scene(11.9,12.9,'一起庆祝','shore',cheers,{life:['tide','bunting'],light:'dusk'}),
+ scene(12.9,14.4,'击掌后小狗抢镜','shore',cheers,{origin:11.9,camera:[501,248,1.17],life:['tide','bunting'],light:'dusk',move:'pull'}),
+ scene(14.4,15.4,'按下快门','burst',[object('camera',480,450,2.01)],{style:'album',light:'dusk'}),
+ scene(15.4,18,'夏天留在这里','city',[layer('selfie',463,458,.54)],{light:'night',life:['traffic'],front:'flash'}),
+ scene(18,20,'晚风送别','shore',hello,{life:['tide','fireflies'],front:'stamp',light:'night',move:'pull'})
+]
+const propIds=Object.keys(data.rigs.props)
+const props=propIds.map(k=>data.rigs.props[k].label)
+const stages=[['海风 · 浪与彩旗','shore',['bunting','tide'],'day','coast'],['街角 · 雨伞与路人','street',['walkers'],'dusk','classic','rain'],['夜色 · 车流','city',['traffic'],'night','y2k'],['晴日 · 花瓣','garden',['petals'],'day','classic'],['晚风 · 萤火','garden',['fireflies'],'night','coast'],['室内 · 玻璃雨痕','window',['dust'],'night','classic','rain'],['晨光 · 飞鸟','shore',['shafts','birds','tide'],'day','classic'],['降雨 · 积水与车灯','city',['traffic'],'night','y2k','rain'],['阴云散开','street',['walkers','shafts'],'day','classic','cloud'],
+ ['雨歇 · 天亮了','street',['walkers','birds','shafts'],'day','classic','rain',{start:'night',changes:[[2.14,'day']]}],
+ ['暮色 · 万家灯火','city',['traffic'],'night','classic','',{start:'day',changes:[[.75,'dusk'],[3.15,'night']]}],
+ ['水岸 · 芦苇与倒影','shore',['haze','reflection','reeds','tide'],'dusk','classic']]
+const actions=['错拍挥手','挽留','接纸飞机','接泡泡','击掌与抢镜','递信与接信','抬手搭肩','迈步','奔跑','牵手同行','转身起跳','冬装击掌','互传消息','举机自拍','拥抱与并肩坐下','柯基奔跑','坐姿靠肩']
+function exchange(){
+ const boy=face('男生',281,[[0,'平静'],[1.13,'疑惑'],[2.03,'惊讶'],[3.25,'无语'],[4.19,'慌张'],[5.3,'失落'],[7.1,'微笑',.55],[8.32,'惊讶'],[9.53,'害羞'],[10.5,'微笑'],[11.41,'大笑'],[12.58,'安心',.5]],{
+  blinks:[.72,2.67,5.78,9.02],gaze:[[0,0],[.5,1],[2.7,1],[3.19,-1],[3.91,1],[6.4,0],[7.86,1],[9.42,-1],[10.25,1]],
+  mouth:[[0,0],[.92,0],[1.13,.5],[1.36,0],[1.63,.45],[1.82,0],[5.66,0],[5.89,.48],[6.06,0],[6.3,.38],[6.58,0]]
+ })
+ const girl=face('女生',658,[[0,'赌气'],[1.75,'生气'],[2.61,'赌气'],[3.97,'失落'],[5.16,'忍泪',.49],[6.05,'落泪'],[7.58,'含泪微笑',.5],[8.66,'微笑'],[9.12,'眨眼'],[9.85,'期待'],[10.99,'大笑'],[12.3,'安心',.6]],{
+  blinks:[.33,3.04,8.03],gaze:[[0,1],[1.5,-1],[2.42,-1],[2.77,1],[4.75,0],[6.77,-1],[9.37,-1],[10.64,0]]
+ })
+ return [scene(0,13,'从赌气到笑场','garden',[boy,girl],{light:'dusk',life:['petals'],move:'pull'})]
+}
+const acts={catch:'接住',miss:'没接到',pickup:'捡起',hold:'捧在手里',show:'举起',release:'放飞或抛出',drop:'滑落',give:'递给对方',refuse:'对方拒收'}
+const beats={'':'自然动作',nod:'点头',shake:'摇头',up:'抬头',down:'低头',avert:'移开目光'}
+const settings={act:'give',actor:'girl',prop:propIds.find(id=>data.rigs.props[id].paths)||'flower',mood:'',partnerMood:'',gesture:'',partnerGesture:'',
+                place:'garden',weather:'',light:'day',view:'auto',companion:'',reaction:'',style:'classic',frontage:''}
+function hasReply(){return !!data.takes[settings.actor+settings.act+'wave']}
+function paired(){return ['give','refuse'].includes(settings.act)||!!(settings.reaction&&hasReply())}
+function rehearsal(){
+ const {act,actor,prop,place,weather,light,view}=settings
+ const pair=paired(),reply=hasReply()?settings.reaction:''
+ const take=data.takes[actor+act+reply]
+ const layers=structuredClone(take.layers)
+ layers[0].prop=prop
+ if(settings.gesture)layers[0].gesture=[1.1,settings.gesture]
+ if(settings.partnerGesture&&layers[0].partner)layers[0].partner.gesture=[1.32,settings.partnerGesture]
+ for(const [item,value] of [[layers[0],settings.mood],[layers[1]||layers[0].partner,settings.partnerMood]]){
+  if(!item||!value)continue
+  item.face=[[0,value]]
+  item.quiet=/失落|痛哭|赌气|落泪|慌张|无语|生气|忍泪/.test(value)
+  if(item.quiet||!['微笑','大笑','期待','害羞'].includes(value))delete item.accent
+  else if(['show','catch','pickup'].includes(item.act))item.accent='spark'
+ }
+ if(settings.companion)layers.push(take.extras[settings.companion==='cloud'&&weather==='rain'?'rain':settings.companion])
+ const angles=view==='auto'?['wide',settings.gesture?'face':'prop',pair?'partner':settings.gesture?'wide':'face']:[view]
+ if(view==='auto'&&settings.companion)angles.push('wide')
+ const starts=angles.length===1?[0,2.6]:angles.length===4?[0,.82,1.29,1.73,2.6]:[0,.93,1.42,2.6]
+ return angles.map((key,i)=>{
+  const s=scene(starts[i],starts[i+1],acts[act],place,layers,{origin:0,style:settings.style,light,weather,move:'push'})
+  if(place==='street'&&settings.frontage)s.hd.stage.frontage=settings.frontage
+  s.hd.stage.climate={start:'',changes:weather?[[.34,weather]]:[],end:weather}
+  if(place==='room'||place==='window')s.hd.stage.life=['dust']
+  if(key!=='wide'){
+   s.hd.camera=[480,255,(key==='prop'?2.54:pair?.88:.97)/.39]
+   s.hd.follow=key
+   if(reply)s.hd.subject=s.hd.followLayer=key==='partner'?1:0
+  }
+  return s
+ })
+}
+function tools(){
+ const target=$('tools');target.replaceChildren()
+ const pair=paired()
+ const faces={'':'自动表情',...Object.fromEntries(Object.keys(HDFace.states).map(k=>[k,k]))}
+ function select(key,label,entries){
+  const input=document.createElement('select')
+  input.ariaLabel=label;input.title=label
+  for(const [v,name] of Object.entries(entries))input.add(new Option(name,v))
+  input.value=settings[key];input.onchange=()=>{
+   settings[key]=input.value
+   if(!paired()&&settings.view==='partner')settings.view='face'
+   if(key==='act'||key==='reaction'||key==='place')tools()
+   const at=elapsed
+   rebuild();render(at)
+  }
+  target.append(input)
+ }
+ select('actor','主动方',{girl:'女生',boy:'男生'})
+ select('act','动作',acts)
+ select('prop','道具',Object.fromEntries(propIds.map(k=>[k,data.rigs.props[k].label])))
+ select('mood','主动方表情',Object.fromEntries(Object.entries(faces).map(([k,v])=>[k,'主角 · '+v])))
+ select('gesture','主动方头部动作',Object.fromEntries(Object.entries(beats).map(([k,v])=>[k,'主角 · '+v])))
+ if(hasReply())select('reaction','回应动作',{'':'单人',wave:'对方挥手',reach:'对方伸手',message:'对方看手机'})
+ if(pair)select('partnerMood','回应方表情',Object.fromEntries(Object.entries(faces).map(([k,v])=>[k,'对方 · '+v])))
+ if(['refuse','give'].includes(settings.act))select('partnerGesture','回应方头部动作',Object.fromEntries(Object.entries(beats).map(([k,v])=>[k,'对方 · '+v])))
+ select('companion','配角',{'':'无配角',...data.parts})
+ select('style','画风',{classic:'经典',coast:'海风',winter:'冬日',album:'暖光相册',y2k:'霓虹'})
+ select('place','地点',{garden:'花园',street:'街角',shore:'海边',window:'窗边',room:'房间',city:'城市'})
+ if(settings.place==='street')select('frontage','临街陈设',{'':'随画风',home:'住宅',books:'书屋',cafe:'咖啡馆',florist:'花店',records:'唱片店',studio:'照相馆'})
+ select('light','光线',{day:'白天',dusk:'日落',night:'夜色'})
+ select('weather','天气',{'':'无降水',rain:'下雨',snow:'下雪',cloud:'乌云',leaves:'落叶'})
+ select('view','镜头',{auto:'连切',wide:'全景',face:'主角',prop:'道具',...(pair?{partner:'对方'}:{})})
+ const save=document.createElement('button');save.textContent='保存分镜'
+ save.onclick=()=>{
+  const {view,reaction,style,...note}=settings
+  if(note.place!=='street'||!note.frontage)delete note.frontage
+  if(!note.gesture)delete note.gesture
+  if(!note.partnerGesture||!['give','refuse'].includes(note.act))delete note.partnerGesture
+  if(!note.companion)delete note.companion
+  for(const k of ['mood','partnerMood'])if(!note[k]||k==='partnerMood'&&!pair)delete note[k]
+  if(reaction&&hasReply()){
+   note.response={act:reaction,mood:note.partnerMood}
+   delete note.partnerMood
+  }
+  if(note.weather)note.weatherAt=.34
+  note.views=shots.map(s=>s.hd.follow||'wide')
+  const model=data.rigs.props[note.prop],plan={cues:{1:note}}
+  if(model.paths)plan.props={[note.prop]:model}
+  const url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'}))
+  const a=document.createElement('a');a.href=url;a.download='direction.json';a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),1500)
+ }
+ target.append(save)
+}
+const modes=['短片','表情','动作','道具','环境','自由排练']
+const groups=[reel.map(s=>s.label),[...Object.keys(HDFace.states),'从赌气到笑场'],actions,props,stages.map(s=>s[0])]
+let mode=0,selected=0,elapsed=0,duration=20,playing=true,paint,shots,last=0,trace,outgoing
+function playlist(k){
+ if(mode===0)return reel
+ if(mode===5)return rehearsal()
+ if(k<0){
+  let start=0
+  return groups[mode].map((label,index)=>{
+   const [s]=playlist(index)
+   for(const track of [s.hd.stage.climate,s.hd.stage.lighting])
+    for(const change of track?.changes||[])change[0]+=start
+   s.start=s.hd.origin=start
+   start+=s.end;s.end=start
+   return s
+  })
+ }
+ if(mode===1){
+  let names=Object.keys(HDFace.states)
+  if(k===names.length)return exchange()
+  const target=names[k],before=({忍泪:'失落',落泪:'忍泪',含泪微笑:'忍泪',痛哭:'失落'})[target]||'平静'
+  const next=({忍泪:'失落',落泪:'含泪微笑',痛哭:'忍泪',大笑:'安心',生气:'赌气',失落:'平静',慌张:'平静'})[target]||'微笑'
+  const wink=target==='眨眼'
+  return [scene(0,3.6,target,'burst',roles.map((who,i)=>face(who,i?654:299,
+   [[0,before],[.76+i*.27,target,wink?.14:.31],[wink?1.16+i*.27:2.89+i*.22,next,wink?.18:.41]],
+   {gaze:[[0,0],[.36+i*.17,i?-1:1],[1.59,i?-1:1],[2,0]],blinks:[.24+i*.12,2.5+i*.13],
+    mouth:target==='平静'?[[0,0],[1.1,0],[1.27,.41],[1.4,0],[1.64,.81],[1.87,0]]:undefined
+   })),{move:'pull'})]
+ }
+ if(mode===2){
+  const acts=[hello,[layer('reach',290,427,.46),layer('reach',658,426,.46,{role:'girl',offset:-.18})],[{...paper,gust:false},landing[1]],
+   [layer('catch',321,446,.53,{prop:'bubble'})],cheers,[layer('handoff',480,435,.47,{role:'girl',prop:'letter'})],[layer('shoulder',480,431,.51)],
+   [layer('stride',327,406,.44),layer('stride',619,441,.47,{role:'girl',offset:-.18})],
+   [layer('sprint',343,399,.34,{speed:.93}),layer('sprint',635,439,.36,{role:'girl',speed:.93,offset:-.12})],
+   [layer('walk',480,442,.5)],[layer('spin',495,451,.49)],[layer('winter',480,446,.71)],
+   [layer('message',302,425,.46),layer('message',663,433,.47,{role:'girl',offset:-.29})],
+   [layer('selfie',465,456,.54)],[layer('together',489,446,.53)],[layer('dog',480,434,.43)],
+   [layer('lean',480,431,.62,{duration:2.5,hit:1.23})]]
+  const duration=({5:2.8,7:2.65,8:2.4,9:3.6,10:3.6,11:3.6,12:2.6,13:3.4,14:3.6,15:3.4})[k]??2.5
+  return [scene(0,duration,actions[k],({6:'sky',7:'street',8:'street',10:'garden',11:'street',12:'room',13:'city',14:'garden'})[k]||'shore',acts[k],
+   {light:k===6?'night':k===14?'dusk':'day',style:k===11?'winter':'coast',weather:k===11?'snow':'',move:k===8?'right':'push'})]
+ }
+ if(mode===3)return [scene(0,3,props[k],'burst',[object(propIds[k],480,476,2.3)],{style:'album'})]
+ const [label,place,life,light,style,weather,lighting]=stages[k]
+ const s=scene(0,6,label,place,[],{style,life,light,weather,move:'left'})
+ if(k>=5&&weather)s.hd.stage.climate={start:'',changes:[[.85,weather],[3.85,'']],end:''}
+ if(lighting){
+  s.hd.stage.lighting=structuredClone(lighting)
+  s.hd.stage.bulbs=true
+  if(weather)s.hd.stage.climate={start:weather,changes:[[1.03,'']],end:''}
+ }
+ return [s]
+}
+function render(t){
+ elapsed=t
+ outgoing=trace=null
+ paint(t)
+ const i=shots.findIndex(s=>t<s.end),shot=shots[i]
+ $('seek').value=Math.round(t*30)
+ $('clock').textContent=t.toFixed(2)+' / '+duration.toFixed(2)
+ if(mode===0&&$('tools').firstChild&&document.activeElement!==$('tools').firstChild)$('tools').firstChild.value=i
+ $('note').textContent=mode===0?'《接住夏天》':selected<0?shot.label:mode===1?'双人 · 错开回应':mode===3?propIds[selected]:mode===5?(shot.hd.follow==='prop'?'手部特写':shot.hd.follow?'人物反应':'全景'):''
+}
+function rebuild(){
+ shots=playlist(selected)
+ duration=shots.at(-1).end
+ $('seek').max=Math.ceil(duration*30-1e-7)-1
+ const list=shots.map(s=>({...s,draw(g,u,e,t){
+   g.scale(2,2)
+   const marks=PixelHD.render(g,s,t)
+   if(t>=s.end)outgoing=marks
+   else trace=marks
+ },blend:.3,enter:s.enter?(g,old,next,p)=>{
+   g.drawImage(old,0,0);g.scale(2,2);g.beginPath();PixelHD.wipe(g,s.enter,outgoing,HDMotion.ease(p));g.clip();g.drawImage(next,0,0,960,540)
+ }:undefined}))
+ paint=PixelMV.create(video,{duration,shots:list})
+ render(0);last=performance.now()
+}
+function play(on){playing=on;$('play').textContent=on?'暂停':'播放'}
+function change(k){
+ mode=k;selected=k===1?groups[k].length-1:k?-1:0
+ Array.from($('tabs').children).forEach((button,i)=>button.setAttribute('aria-pressed',i===k))
+ if(k===5){
+  selected=0
+  tools()
+  $('detail').textContent='暂停后可换画风对照同一帧。保存分镜会导出第 1 句的设置，画风沿用成片工程。'
+  rebuild();play(true);return
+ }
+ const labels=groups[k]
+ const list=document.createElement('select');list.ariaLabel='选择'+modes[k]
+ if(k)list.add(new Option('全部连播','-1'))
+ labels.forEach((l,i)=>list.add(new Option(String(i+1).padStart(2,'0')+'　'+l,i)))
+ list.value=selected
+ list.onchange=()=>{selected=+list.value;if(k)rebuild();else render(reel[selected].start);play(true)}
+ $('tools').replaceChildren(list)
+ $('detail').textContent=['20 秒无声短片 · 14 镜。选择镜头可跳转。','看两人怎样从赌气到笑场。也可单选一种表情，观察它的起落。','拖到两只手相遇或道具落入手心的瞬间，用左右键查看前后帧。','切换查看可独立调用的动态道具。','单看环境中的风向、远近层次和背景角色。'][k]
+ rebuild();play(true)
+}
+function frame(offset){play(false);render(Math.min(+$('seek').max,Math.max(0,Math.round(elapsed*30)+offset))/30)}
+function tick(now){
+ if(playing)render((elapsed+Math.max(0,Math.min(.08,(now-last)/1000))*Number($('speed').value))%duration)
+ last=now;requestAnimationFrame(tick)
+}
+async function ready(){
+ const examples=Object.keys(data.catalog).map(sprite=>({sprite}))
+ await PixelHD.load(examples,data.catalog,id=>'data:image/webp;base64,'+data.files[id],data.rigs)
+ modes.forEach((name,k)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>change(k);$('tabs').append(b)})
+ $('play').onclick=()=>play(!playing)
+ $('prev').onclick=()=>frame(-1);$('next').onclick=()=>frame(1)
+ $('seek').oninput=()=>{play(false);render(+$('seek').value/30)}
+ document.onkeydown=e=>{
+  if(e.target.matches('select,input'))return
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();frame(e.key==='ArrowRight'?1:-1)}
+ }
+ const anchor=['film','faces','actions','props','world','studio'].indexOf(location.hash.slice(1))
+ change(anchor<0?(data.studio?5:0):anchor)
+ if(!query.has('export'))requestAnimationFrame(tick)
+}
+window.mv={ready:ready(),render,get duration(){return duration},get trace(){return trace}}
+</script></html>

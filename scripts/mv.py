@@ -1,4 +1,4 @@
-"""Pixel MV 2.7: build an editable project, preview, export and inspect it."""
+"""Pixel MV 3.0: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -9,10 +9,12 @@ import shutil
 import numpy as np
 import subprocess
 import sys
+import tempfile
 import threading
 import webbrowser
 
 from director import plan
+import hd
 import y2k
 import winter
 from verification import compare_audio, storyboard
@@ -53,45 +55,60 @@ def prepare(args, folder, source):
             raise SystemExit("No lyrics detected. Check the audio, supply --lyrics, or select --instrumental.")
     title = args.title if args.title is not None else source.stem
     style = args.style or "classic"
-    shots = plan(info, cues, title, args.mode or "auto", args.bpm, args.offset or 0, style=style)
+    shots = direct(args, info, cues, title, style)
     intro = max(1.2, shots[0]["end"]) if shots[0]["pace"] == "beat" else shots[0]["end"]
     info.update(title=title, titleDuration=min(2.9, intro, info["duration"]*.7),
                 method=method, cues=cues, shots=shots)
     info["visualLoop"] = bool(args.loop)
-    return make_project(folder, source, info, style, raw, hd=args.hd)
+    return make_project(folder, source, info, style, raw, legacy=args.legacy)
 
 
-def make_project(folder, source, info, style, raw=None, *, hd=False):
+def direct(args, info, cues, title, style, locked=False):
+    options = dict(style=style, locked=locked)
+    if not args.legacy:
+        options["environment"] = args.environment
+    return (plan if args.legacy else hd.plan)(
+        info, cues, title, args.mode or "auto", args.bpm, args.offset or 0, **options)
+
+
+def make_project(folder, source, info, style, raw=None, *, legacy=False):
     web = folder/"web"
     web.mkdir(parents=True, exist_ok=True)
     assets = ROOT/"assets"
     cast = "coast" if style in ("coast", "y2k") else "classic"
     pack = assets/"coast" if cast == "coast" else assets
-    for name in ["pixel-mv.js", "custom.js", "stage.js", "actors.js", "studio.js"]:
+    for name in ["pixel-mv.js", "custom.js", "stage.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
-    shutil.copytree(pack/"motion", web/"motion")
-    info.update(version="2.7", style=style, castPack=cast)
-    if hd:
-        shutil.copytree(assets/"hd", web/"hd")
+    info.update(version="3.0", style=style, castPack=cast if legacy else "hd")
+    if legacy:
+        shutil.copy2(assets/"actors.js", web/"actors.js")
+        shutil.copytree(pack/"motion", web/"motion")
+    else:
+        shutil.copytree(assets/"hd", web/"hd", ignore=shutil.ignore_patterns("gallery.html"))
         tags = ''.join(f'<script src="hd/{name}.js"></script>'
-                       for name in ("scenes", "motion", "together", "player"))
-        html = html.replace('<script src="custom.js">', tags+'<script src="custom.js">')
+                       for name in hd.SCRIPTS)
+        html = html.replace('<script src="actors.js"></script>', tags)
     spectrum = info.pop("spectrum", None)
     if spectrum is None:
         spectrum = analyse(decode(source))["spectrum"]
     (web/"spectrum.json").write_text(json.dumps(spectrum, separators=(",", ":")), encoding="utf-8")
     info["cover"] = dict(frame=2, artist=info.get("cover", {}).get("artist", ""))
-    if style in ("winter", "y2k", "album"):
+    if legacy and style in ("winter", "y2k", "album"):
         for script in (["winter-cast", "winter"] if style == "winter" else [style]):
             shutil.copy2(assets/(script+".js"), web/(script+".js"))
             html = html.replace('<script src="custom.js">', f'<script src="{script}.js"></script><script src="custom.js">')
-    if style == "classic":
+    if legacy and style == "classic":
         shutil.copy2(assets/"gestures.js", web/"gestures.js")
         html = html.replace('<script src="actors.js">', '<script src="gestures.js"></script><script src="actors.js">')
-    if style != "winter":
+    if style != "winter" or not legacy:
         info.pop("winter", None)
-    if style == "winter":
+    if not legacy:
+        info["art"] = {}
+        info["caption"] = dict(base="#fffaf1", progress="#ff584a", outline="#231d39")
+        info["cover"] = dict(at=hd.cover_time(info["shots"]), artist=info["cover"]["artist"])
+        info.pop("wardrobe", None)
+    elif style == "winter":
         info["art"] = {}
         info["caption"] = dict(base="#fffdfa", progress="#ff694f", outline="#10233a")
         info["winter"] = dict(winter.props(info["cues"]), hat=True)
@@ -165,6 +182,8 @@ def inspect(info, folder, fps=30):
         issues.append("未找到可用节拍，回退叙事。核实拍速后可指定 --bpm 和 --offset 重排。")
     timings = []
     last = 0
+    assigned={s.get("cue") for s in shots}
+    low_confidence=0
     for i, c in enumerate(cues):
         if c["start"] - last >= 8:
             issues.append(f'{last:.2f}–{c["start"]:.2f}s 核实是间奏还是漏识别')
@@ -172,7 +191,10 @@ def inspect(info, folder, fps=30):
                 and c.get("timingSource") != "syllables" and c.get("matchedChars", 0)<len(c["text"])*.5):
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句字级锚点不足一半')
         if c.get("confidence", 1) < .65:
+            low_confidence+=1
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句识别置信度低')
+        if i not in assigned:
+            issues.append(f'{c["start"]:.2f}s 第 {i+1} 句没有独立绑定镜头，复看跨句表演和字幕')
         if c.get("uncertain"):
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句待听校 {c["uncertain"]}')
         if ((not c.get("times") and c.get("estimatedWordTimes"))
@@ -202,12 +224,32 @@ def inspect(info, folder, fps=30):
         style = "y2k (自定义)"
     rows.append(f'美术 {style} · 人物 {info.get("castPack", info.get("style", "自定义"))} · 时间轴 {info.get("version","旧版")}')
     event_count = sum(len(s.get("events", ())) for s in shots)
-    rows.append(f'镜内反馈 {event_count} 个，单独计算，不增加切镜数')
+    use_hd = info.get("castPack")=="hd"
+    if use_hd:
+        stage=folder/"web/hd"
+        rigs=json.loads((stage/"rigs.json").read_text(encoding="utf-8"))
+        catalog=json.loads((stage/"catalog.json").read_text(encoding="utf-8"))
+        seen=set()
+        actions={(s["hd"].get("origin",s["start"]),i,v["motion"]) for s in shots if "hd" in s
+                 for i,v in enumerate(s["hd"]["layers"]) if "motion" in v}
+        changes={(s["hd"].get("origin",s["start"]),i,at,name) for s in shots if "hd" in s
+                 for i,v in enumerate(s["hd"]["layers"]) for at,name in v.get("changes",())}
+        rows.append(f'高清连续动作 {len(actions)} 段 · 表情与整姿变化 {len(changes)} 次 · 切镜复用的动作只计一次')
+    if event_count:
+        rows.append(f'镜内反馈 {event_count} 个，单独计算，不增加切镜数')
     if timings:
         rows.append("含插值或估时的句序 " + ", ".join(map(str, timings)))
+    unassigned=len(set(range(len(cues)))-assigned)
+    pending=sum(bool(s.get("needsDirection")) for s in shots)
+    if low_confidence or pending or unassigned:
+        rows.append(f'先复核 {low_confidence} 句低置信度、{unassigned} 句未单独绑定、{pending} 镜待设计')
+        if low_confidence:
+            rows.append("有核对稿时先用 check_lyrics.py --project 工程目录 --text 核对稿.txt 比对，再按录音修正字时和画面。")
     rows += ["", "## 待看与待听", ""]
     table = ["", "## 镜头表", "", "|秒|节奏|歌词|意象|动作|场景|景别|运镜|衔接|", "|---|---|---|---|---|---|---|---|---|"]
     for i,s in enumerate(shots):
+        if use_hd and not s.get("hd"):
+            raise ValueError(f'{s["start"]}s 缺高清编排，自绘全屏镜头可用 hd.layers 空数组')
         if "hd" in s:
             if not (folder/"web/hd/player.js").is_file():
                 raise ValueError("高清镜头需要用 --hd 建立工程")
@@ -217,6 +259,8 @@ def inspect(info, folder, fps=30):
                         or any(len(k) not in (4,5) or k[3] <= 0 for k in keys)
                         or any(b[0] <= a[0] for a,b in zip(keys,keys[1:]))):
                     raise ValueError(f"检查 {s['start']}s 的高清素材和关键帧")
+            if use_hd:
+                hd.inspect_shot(s,rigs,catalog,stage,seen)
         if "castHeight" in s and not 0 < s["castHeight"] <= 1:
             raise ValueError(f"Invalid castHeight at {s['start']}s")
         for event in s.get("events", []):
@@ -229,16 +273,24 @@ def inspect(info, folder, fps=30):
             issues.append(f'{s["start"]:.2f}s 待设计，依据歌词或相邻动作安排')
         # Album and winter scenes own their framing. A different generic focus is still the same composition.
         key = (s["action"],) if style in ("album", "winter") else (s["action"],s["bg"],s["size"],s["focus"],s.get("castHeight"))
+        if use_hd:
+            key = hd.signature(s)
         if key in used:
             issues.append(f'{s["start"]:.2f}s 与 {used[key]:.2f}s 构图相似，重画或换机位')
         used[key] = s["start"]
-        if i and s["action"]==shots[i-1]["action"]:
+        continued = use_hd and i and s["hd"].get("origin",s["start"])==shots[i-1]["hd"].get("origin",shots[i-1]["start"])
+        if i and not continued and s["action"]==shots[i-1]["action"] and s["action"]!="instrumental":
             issues.append(f'{s["start"]:.2f}s 连续同动作，检查是否真的推进')
         line = cues[s["cue"]]["text"].replace("|","／") if s["cue"] is not None else "—"
         word = s.get("keyword", "")
         if word and word not in line:
             issues.append(f'{s["start"]:.2f}s 意象与现有歌词不符，检查绑定')
-        table.append(f'|{s["start"]:.2f}–{s["end"]:.2f}|{s.get("pace","—")}|{line}|{word}|{s["action"]}|{s["bg"]}|{s["size"]}|{s["move"]}|{s["transition"]}|')
+        action=s["action"]
+        if use_hd:
+            layers=s["hd"]["layers"]
+            cast="、".join(str(v.get("motion",v.get("sprite"))) for v in layers)
+            action=("续演 " if continued else "")+(cast or action)
+        table.append(f'|{s["start"]:.2f}–{s["end"]:.2f}|{s.get("pace","—")}|{line}|{word}|{action}|{s["bg"]}|{s["size"]}|{s["move"]}|{s["transition"]}|')
     rows += ["- "+m for m in issues]+table
     (folder/"review.md").write_text("\n".join(rows)+"\n", encoding="utf-8")
     print("\n".join(rows[2:rows.index("## 待看与待听")-1]), flush=True)
@@ -343,8 +395,10 @@ def main():
     p.add_argument("--chrome")
     p.add_argument("--from", dest="start", type=float, default=0)
     p.add_argument("--to", type=float)
-    p.add_argument("--environment", action="store_true", help="Wider classic actor framing in a new project")
-    p.add_argument("--hd", action="store_true", help="Include the HD performance kit for hand-directed shots")
+    p.add_argument("--environment", action="store_true", help="Wider HD or classic framing in a new project")
+    cast = p.add_mutually_exclusive_group()
+    cast.add_argument("--hd", action="store_true", help="Use HD direction and cast (default for new projects)")
+    cast.add_argument("--legacy", action="store_true", help="Use the original pixel cast and 2.x direction")
     p.add_argument("--width", type=int, choices=[480,960,1280,1920], default=1920)
     p.add_argument("--fps", type=int, default=30)
     args = p.parse_args()
@@ -355,8 +409,8 @@ def main():
     if args.align and not args.lyrics:
         p.error("--align requires --lyrics")
     folder = args.project.resolve()
-    if args.hd and args.resume:
-        p.error("--hd is a new project option. On resume edit shot.hd in the HD project.")
+    if (args.hd or args.legacy) and args.resume:
+        p.error("Resume preserves the project renderer. Use --restyle-from for a new project.")
     web = folder/"web"
     output = args.out.resolve() if args.out else folder/("cover.png" if args.cover else "draft.mp4")
     review = output.with_suffix(".review")
@@ -364,8 +418,8 @@ def main():
         p.error("Use --cover with a PNG output and no clip range")
     if not args.plan_only and not args.preview and (output.exists() or (not args.cover and review.exists())):
         p.error("Use a new --out filename")
-    if args.environment and (args.resume or args.style not in (None, "classic")):
-        p.error("--environment is for new classic projects. Edit castHeight per shot for an existing classic project.")
+    if args.environment and (args.resume or (args.legacy and args.style not in (None,"classic"))):
+        p.error("--environment supports new HD projects and --legacy --style classic.")
     if args.resume and args.loop:
         p.error("Edit visualLoop in the project timeline when resuming.")
     if args.resume and args.style:
@@ -385,12 +439,12 @@ def main():
             p.error("Audio size changed. Use the same recording or start a new project.")
         info = json.loads((base/"web/timeline.json").read_text(encoding="utf-8-sig"))
         if args.restyle_from:
-            info["shots"] = plan(info, info["cues"], info["title"], style=args.style, locked=True)
+            info["shots"] = direct(args, info, info["cues"], info["title"], args.style, locked=True)
             info.pop("cast", None)
             info["visualLoop"] = bool(args.loop or info.get("visualLoop"))
             if info["title"] and not info["titleDuration"]:
                 info["titleDuration"] = min(1.5, info["duration"]*.7)
-            make_project(folder, source, info, args.style, hd=args.hd)
+            make_project(folder, source, info, args.style, legacy=args.legacy)
             if (base/"asr.json").is_file():
                 shutil.copy2(base/"asr.json", folder/"asr.json")
     else:
@@ -398,7 +452,7 @@ def main():
             p.error("Provide --audio for a new project")
         source = args.audio.resolve(strict=True)
         info = prepare(args, folder, source)
-    if args.environment:
+    if args.environment and args.legacy:
         for shot in info["shots"]:
             action = shot["action"]
             if action.startswith(("pair.", "girl.", "boy.")) or action in ("boy", "girl", "alone"):
@@ -444,11 +498,18 @@ def main():
                 command += ["--audio-mode", "copy"]
         if args.chrome:
             command += ["--chrome",args.chrome]
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            subprocess.run(command, cwd=folder, check=True)
-        finally:
-            server.shutdown()
+        trace = None
+        with tempfile.TemporaryDirectory(dir=folder) as scratch:
+            frames = Path(scratch)/"frames.json"
+            if info.get("castPack") == "hd" and not args.cover:
+                command += ["--trace",str(frames)]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                subprocess.run(command, cwd=folder, check=True)
+                if frames.is_file():
+                    trace=json.loads(frames.read_text(encoding="utf-8"))
+            finally:
+                server.shutdown()
     if args.cover:
         return
     rapid = any(s.get("pace")=="beat" and s["start"]<end and s["end"]>args.start for s in info["shots"])
@@ -456,6 +517,9 @@ def main():
     subprocess.run([sys.executable, str(ROOT/"scripts"/"review.py"), str(output), str(review),
                     "--step", step, "--decode"], check=True)
     audit_video(output,review,info,args.start,end,args.fps,source,copy)
+    if trace is not None:
+        from hd_review import review_performance
+        review_performance(output,review,info,trace,args.start,args.fps,folder)
 
 
 if __name__ == "__main__":

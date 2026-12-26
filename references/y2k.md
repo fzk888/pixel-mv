@@ -1,5 +1,7 @@
 # Y2K 都市与音乐驱动
 
+3.0 直接用 `--style y2k` 创建[高清工程](hd.md)。本文的专用场景、动作与换装接口适用于 `--legacy` 原版像素工程。已有项目用 `--resume` 保留原版。
+
 ## 先决定这首歌的画面
 
 先听开唱、换气和低音落点，再找歌词里能看见的动作。对照最近作品，给新歌选不同的空间、配色、穿搭、转场物件和人物反应。适合都市流行、电子和轻快恋爱段落时可用 Y2K。独白、离别或纯器乐要审查双人互动和爱心是否合适。内置包不贴合时按歌重画。
@@ -11,13 +13,13 @@
 使用[运行手册](studio.md)的 Python 环境和 Node 依赖。
 
 ```sh
-python scripts/mv.py --project ./work/city --audio ./track.mp3 --lyrics ./song.lrc --title "心动频率" --style y2k --mode beat --loop --plan-only
+python scripts/mv.py --project ./work/city --audio ./track.mp3 --lyrics ./song.lrc --title "心动频率" --style y2k --legacy --mode beat --loop --plan-only
 python scripts/mv.py --project ./work/city --resume --width 960 --out ./work/city-check.mp4
 python scripts/mv.py --project ./work/city --resume --cover --out ./work/city-cover.png
 python scripts/gallery.py ./work/poses.html --style y2k
 ```
 
-没有时间稿时去掉 `--lyrics ./song.lrc`，需要时补 `--language zh`。要保留同一录音的旧切点，改用 `--restyle-from 旧工程 --style y2k --project 空目录`。美术标记为 y2k，castPack 为 coast，复用 12 组完整角色动作。街景、标题、游戏和特效由 [y2k.js](../assets/y2k.js) 逐帧绘制，无需海边底图。角色仍来自原有栅格素材。指定全代码绘制时，角色也要独立重画。
+没有时间稿时去掉 `--lyrics ./song.lrc`，需要时补 `--language zh`。要保留同一录音的旧切点，改用 `--restyle-from 旧工程 --style y2k --legacy --project 空目录`。美术标记为 y2k，castPack 为 coast，复用 12 组完整角色动作。街景、标题、游戏和特效由 [y2k.js](../assets/y2k.js) 逐帧绘制，无需海边底图。角色仍来自原有栅格素材。指定全代码绘制时，角色也要独立重画。
 
 ## 镜头、道具和频谱
 

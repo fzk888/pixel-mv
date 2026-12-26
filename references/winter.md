@@ -1,5 +1,7 @@
 # 冬日晴空
 
+3.0 直接用 `--style winter` 创建[高清工程](hd.md)。本文的专用场景、动作与换装接口适用于 `--legacy` 原版像素工程。已有项目用 `--resume` 保留原版。
+
 适合冬天的城市、出行、约会和带轻快节奏的歌曲。先看当前歌词需要什么，再决定是否从冰蓝白天过渡到暖橙日落、深蓝游乐园。画风沿用经典人物，场景、服饰、表情、道具和转场由代码绘制或合成。整套有 40 种场景，镜数跟随新歌。
 
 ## 开始制作
@@ -7,8 +9,8 @@
 按[运行手册](studio.md)准备环境。以下命令在独立目录新建工程，已有时间轴时改用第二条，两个命令各自使用空目录。
 
 ```powershell
-& $py $mv --project ./snow --audio ./song.m4a --lyrics ./song.lrc --title "初雪" --style winter --mode mixed --plan-only
-& $py $mv --project ./snow-remix --restyle-from ./original --style winter --plan-only
+& $py $mv --project ./snow --audio ./song.m4a --lyrics ./song.lrc --title "初雪" --style winter --legacy --mode mixed --plan-only
+& $py $mv --project ./snow-remix --restyle-from ./original --style winter --legacy --plan-only
 & $py (Join-Path (Split-Path $mv) gallery.py) ./winter-gallery.html --style winter
 ```
 

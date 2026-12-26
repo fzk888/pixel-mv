@@ -48,14 +48,24 @@ def inspect_band(frames, base, fill, border):
     drop = float(np.max(np.maximum.accumulate(curve)-curve))
     # Use stable base-coloured strokes to detect a missing tail. Background
     # colours can resemble text, so this is a review signal only.
-    # A snowy background may stay white throughout the lyric. Only count an
-    # unchanged light stroke if it touches the same outline on both end frames.
+    # Snow and paper also touch the outside of the dark outline. Require
+    # opposite edges across an unchanged stroke, not just a dark neighbour.
     edge = np.all(((colors[[0,-1]]-border)**2).sum(axis=2)<65**2,axis=0).reshape(36,640)
-    near = np.lib.stride_tricks.sliding_window_view(np.pad(edge,3), (7,7)).any(axis=(-1,-2))
+    near = np.zeros_like(edge)
+    for axis in (0,1):
+        pad = [(0,0),(0,0)]
+        pad[axis] = (4,4)
+        window = np.lib.stride_tricks.sliding_window_view(np.pad(edge,pad),9,axis=axis)
+        near |= window[...,:4].any(axis=-1) & window[...,5:].any(axis=-1)
     remaining = stable & near.ravel() & (weights[0]<.3) & (weights[-1]<.3)
-    ratio = float(mask.sum()/(mask.sum()+remaining.sum()))
-    return dict(status="review" if drop>.08 or ratio<.82 else "ok",
-                maxDrop=round(drop,3), changedShare=round(ratio,3), pixels=int(mask.sum()))
+    converted = int((mask & near.ravel()).sum())
+    ratio = float(converted/max(1,converted+remaining.sum()))
+    # One last character is easily lost in a whole-line percentage.
+    columns = np.flatnonzero(mask.reshape(36,640).sum(axis=0)>=2)
+    right = int(columns[-1]+2) if columns.size else 640
+    tail = int(remaining.reshape(36,640)[:,right:right+28].sum())
+    return dict(status="review" if drop>.08 or ratio<.82 or tail>=24 else "ok",
+                maxDrop=round(drop,3), changedShare=round(ratio,3), pixels=int(mask.sum()), tailPixels=tail)
 
 
 def inspect_movie(info, path):

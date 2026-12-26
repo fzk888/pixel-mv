@@ -15,7 +15,7 @@ function clapTime(t){
  const gap=track(t,0,56,.98,56,1.24,0,1.53,0,1.71,33,4,33)
  return {lift,dy,gap}
 }
-function animate(g,imgs,t,art){
+function animate(g,imgs,t,art,mark){
  const {P,D,L,l,E,O,R,at,clip,grad,glow,star,sparkle}=art
  function cell(id,path){clip(path,()=>g.drawImage(imgs[id],0,0))}
  function alpha(a,f){g.save();g.globalAlpha*=unit(a);f();g.restore()}
@@ -182,6 +182,7 @@ function animate(g,imgs,t,art){
      const X=332.5+side*(29+19*(1-lift)),Y=368-124*lift
      sleeve(male?255:419,297,X,Y,22,male?jade:apricot,-side*24,end=>{
       g.rotate(-end);g.scale(-side,1);g.rotate((1-lift)*1.46)
+      if(mark)mark(male?'leftPalm':'rightPalm',29,-23)
       D('M-15 -9Q-10 -17 0 -17L3 -37Q7 -49 17 -47Q26 -46 26 -32L26 0Q23 17 9 18Q-4 17 -15 -9Z',grad(-42,12,'#ffecd5','#ffbfa5'),6,ink)
       L('M10 -26Q11 -37 16 -37','#fff1db',4);L('M-1 -16Q7 -18 7 -8','#ed9682',3)
      })

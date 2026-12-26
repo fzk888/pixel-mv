@@ -1,6 +1,6 @@
-# Pixel MV 2.7 运行手册
+# Pixel MV 3.0 运行手册
 
-[高清图鉴、跨镜动作、紧凑字时和字幕复核](hd.md)适用于五种画风。新工程可加 `--hd`。已有工程继续使用原网页，换版时另建工程并迁移手排内容。
+[高清图鉴、跨镜动作、紧凑字时和字幕复核](hd.md)适用于五种画风。新工程默认高清，可明确写 `--hd`。要用原版像素人物与下文的专用场面，加 `--legacy`。已有工程继续使用原网页，换版时另建工程并迁移手排内容。
 
 新歌先选画风，再选节奏。[冬日晴空](winter.md)介绍雪景、冬装图鉴、道具跟随和手机封面。本文以经典包为例。海风版、同曲保留切点换装、竖屏封面及音轨核验见[美术与发布手册](art-direction.md)。
 
@@ -40,6 +40,16 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 - --instrumental 用于纯音乐。--resume 保留项目调整，从 web/timeline.json 读取，重做分析另开目录。音源路径在 source.json，迁移时可以传 --audio 指向同版原文件。项目不打包歌曲。
 - 把工程和输出放在剩余空间足够的本地磁盘。解码缓存在内存，逐帧管道送编码器，失败会移除本次 .part.mp4。输出目录要支持硬链接。仅清理得到授权的工作文件。
 
+## 先处理自动识别的疑点
+
+在 `review.md` 先看低置信度、未单独绑定镜头的唱句和待设计镜头。短句可能和上句共用一个镜头，先复看这一段，按需要延续动作或补画。句数相同也需核对唱词。用已有核对稿先做文字检查。
+
+```powershell
+& $py "$skill/scripts/check_lyrics.py" --project ./studio/song --text ./核对稿.txt
+```
+
+读 `lyrics-check.json` 的 differences，回听疑点。若错误密集，优先用已校对的时间稿重新建空工程，或用可用的本地模型重新识别后比较。只改几个字时在原工程同时修订文字、字时和画面，再用 `--resume --plan-only` 检查。`--resume` 会保留改词前的镜头。没有核对稿时听原声，低置信度提示不能替代逐句校对。成片阶段可将 `--text` 和 `--video` 放在同一条命令中保存两类结果。
+
 <a id="syllables"></a>
 ## 中英文混唱
 
@@ -68,6 +78,8 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 <a id="cast"></a>
 ## 双主角动作图鉴
 
+运行 `python scripts/gallery.py ../studio/高清图鉴.html --style hd` 查看 3.0 高清表演。在[高清编排手册](hd.md)查连续动作、表情切换、图层与跨镜时钟。下表及后面的经典包接口用于 `--legacy`。
+
 下表为经典动作。在技能目录运行 `python scripts/gallery.py cast.html`，海风夏装改用 `python scripts/gallery.py coast.html --style coast`，输出文件需用新名字。浏览器直接打开生成的 HTML，原画和播放器都在里面。可选角色、搜动作、暂停逐帧、镜像、切换背景，也可另存透明单帧或三帧横排图。图鉴循环预览，MV 中走跑按时长循环，其他动作在一镜内依次播放并停在最后一帧。
 
 点「复制分镜参数」，把例如 `{"action":"pair.selfie","flip":false}` 里的字段合入新工程 `web/timeline.json` 的目标镜头，保留原来的起止时间、背景、景别等字段。保存后用 `--resume` 预览。2.1 及更早工程没有这些资源，不能只粘贴参数。
@@ -83,6 +95,10 @@ macOS / Linux 用 python3 运行 setup.py，之后用 ./studio/.venv/bin/python 
 
 <a id="actions"></a>
 ## 内置动作与扩展
+
+3.0 高清工程的分镜在 `web/timeline.json`。逐镜改 `hd.stage`、`hd.layers` 和 `hd.camera`，不要只改动作名。`review.md` 每次重建，手工批注另存。详见[高清镜头示例](hd.md#在镜头上排表演)。
+
+### 原版像素接口
 
 下文动作名和素材接口以经典包为准，海风包用[独立的场景与动作](art-direction.md#coast)。
 
@@ -118,7 +134,7 @@ customActions.post = ({g, u, sprite, glow, box}) => {
 };
 ```
 
-2.6 工程沿用 960×540 逻辑坐标。默认 1080p 导出在 1920×1080 主画布绘制场景、转场、字幕和反馈。自带低分辨率画层保留原像素颗粒。预览地址加 ?studio2x=1 可检查高清画布。回调还包含镜头 s、全曲秒 t、镜内秒 elapsed、拍点脉冲 beat、音量 energy、图片 images、actor、star、heart。按时间计算所有位置，避免依赖帧累积。自定义动作负责背景之上的表演；完全自绘可直接覆盖画布并另设自绘背景。只复制项目所需代码时保留 [底层接口](../assets/pixel-mv.js)。
+原版像素工程沿用 960×540 逻辑坐标。默认 1080p 导出在 1920×1080 主画布绘制场景、转场、字幕和反馈。自带低分辨率画层保留原像素颗粒。预览地址加 ?studio2x=1 可检查高清画布。回调还包含镜头 s、全曲秒 t、镜内秒 elapsed、拍点脉冲 beat、音量 energy、图片 images、actor、star、heart。按时间计算所有位置，避免依赖帧累积。自定义动作负责背景之上的表演；完全自绘可直接覆盖画布并另设自绘背景。只复制项目所需代码时保留 [底层接口](../assets/pixel-mv.js)。
 
 ## 样片、复查与成片
 
@@ -134,7 +150,9 @@ customActions.post = ({g, u, sprite, glow, box}) => {
 
 对照认可样片列每 17 秒内的主体事件、景别跳变、转场因果与可截图画面。找出只剩镜头平移、立绘原地晃动、背景重复和歌词不对应的段落，先改动作和结果。把起止各向外延一秒连同接点复渲染。需要逐帧检查时用 review.py --step 0.1。正式交付前按 [验收清单](production.md) 逐项核实。
 
-## 2.4 成片复核
+## 成片复核
+
+- 3.0 高清工程还会输出 `performance.json` 和有接触时的 `contacts-*.jpg`。核查焦点、退场、跨镜连续性、接触与遮挡，按[复核说明](hd.md#check)检查歌词变色与代码封面。
 
 - 五种画风都能用 [分频动画和可选视觉回环](y2k.md)。新建工程会按当前音源生成 web/spectrum.json。旧工程 --resume 保留原版渲染器，想用新版功能可在空目录 --restyle-from，手工镜头和扩展需单独迁移。
 - 除按时间抽样的 sheet 外，storyboard-*.jpg 按实际输出帧为每个可见镜头选一张中间帧，每页最多 24 镜。storyboard.json 记录镜号、片内帧号和全曲时间。用它做封面参考，检查遮挡时仍要连看首中尾。

@@ -1,5 +1,5 @@
-window.HDSceneKit = function SceneKit(g,images,t=0,Path2D=globalThis.Path2D,motion=null){
-let px=false,seed=8145; const N='#2b192d',B='#43243a',milk='#fff7db',skin='#ffebd6',sand='#ffc1a7',red='#de3046',gold='#ffc04d'
+window.HDSceneKit = function SceneKit(g,images,t=0,Path2D=globalThis.Path2D,motion=null,seed=8145){
+let px=false; const N='#2b192d',B='#43243a',milk='#fff7db',skin='#ffebd6',sand='#ffc1a7',red='#de3046',gold='#ffc04d'
 const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296),pick=a=>a[Math.floor(rnd()*a.length)]
 function at(x,y,s,fn,deg=0,sy=s){g.save();g.translate(x,y);g.rotate(deg*Math.PI/180);g.scale(s,sy);fn();g.restore()}
 function paint(p,f,o,w=3.6){if(f){g.fillStyle=f;g.fill(p)}if(o){g.lineWidth=w;g.strokeStyle=o;g.stroke(p)}}
@@ -622,5 +622,5 @@ objects['钟楼']=()=>belfry(180,333,.91)
 objects['雪人']=()=>snowPal(180,313,2.12)
 objects['木屋']=()=>chalet(180,291,1.98,'#d46e51')
 objects['礼盒']=()=>gift(180,315,3.9,coral,lemon)
-return {conifer,sprig,chalet,gift,snowBunny,flower,leaf,twinkles,clock,lamp,flags,microHouses,rail,coffee,film,belfry,fairyLights,snowPal,sky,hills,neonCity,render,scenes,objects,P,D,L,l,E,O,R,at,clip,grad,glow,star,sparkle,maple,vinyl}
+return {wisps,ripple,bunch,pot,bike,balloon,bookCafe,autumnCrown,tower,sail,gull,daisies,coastFence,neon,speaker,discBox,camera,tape,paperShadow,conifer,sprig,chalet,gift,snowBunny,flower,leaf,twinkles,clock,lamp,flags,microHouses,rail,coffee,film,belfry,fairyLights,snowPal,sky,hills,neonCity,render,scenes,objects,P,D,L,l,E,O,R,at,clip,grad,glow,star,sparkle,maple,vinyl}
 }

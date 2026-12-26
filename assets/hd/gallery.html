@@ -16,12 +16,22 @@ img{width:100%;height:165px;object-fit:contain;display:block;padding-bottom:6px}
 </style>
 <header><h1>高清表演与素材</h1>
 <select id="scene" aria-label="演示场景">
+<option value="handoff">递出 → 接住 → 松手</option>
+<option value="shoulder">抬手 → 搭肩 → 靠近</option>
+<option value="highFive">击掌 · 同伴与小狗</option>
+<option value="stride">迈步 · 双人错步</option>
+<option value="sprint">跑步 · 迎面而来</option>
+<option value="message">消息 → 抬眼 → 回复</option>
+<option value="expression">双人表情 · 错开回应</option>
+<option value="letter">信使 · 开封与起飞</option>
+<option value="star">星星 · 追逐与回应</option>
+<option value="jewel">开盒 · 戒指与折光</option>
 <option value="winter">冬日晴空 · 击掌</option><option value="classic">经典四季 · 牵手</option>
 <option value="coast">海风 · 起跳</option><option value="y2k">Y2K · 自拍</option>
 <option value="album">时光照相馆 · 相纸</option><option value="together">拥抱 → 坐下 → 依偎</option>
 </select></header>
 <canvas id="screen" width="1440" height="810"></canvas>
-<nav><button id="play">暂停</button><input aria-label="动作时间" type="range" id="seek" min="0" max="3.6" value="0" step="0.01"><output id="clock"></output></nav>
+<nav><button id="play">暂停</button><button id="hit">看接触点</button><input aria-label="动作时间" type="range" id="seek" min="0" max="3.6" value="0" step="0.01"><output id="clock"></output></nav>
 <nav><select id="group" aria-label="素材分组"><option value="">全部素材</option></select>点击素材保存透明 WebP</nav>
 <div id="cards"></div>
 <script>/* embedded kit */</script>
@@ -47,19 +57,62 @@ function play(on){playing=on;$('play').textContent=on?'暂停':'播放'}
 $('play').onclick=()=>play(!playing);
 $('seek').oninput=()=>{play(false);seconds=+$('seek').value;paint()};
 $('scene').onchange=()=>{seconds=0;play(true)};
+function preview(scene){
+  const demo={
+    handoff:['classic','garden','dusk',.51],shoulder:['winter','sky','night',.36],
+    stride:['classic','city','day',.39],sprint:['album','street','dusk',.31],
+    highFive:['coast','shore','day',.43],message:['album','room','night',.49],
+    expression:['classic','burst','dusk',.76],letter:['album','desk','day',.85],
+    star:['y2k','music','night',.93],together:['coast','city','dusk',.44],
+    jewel:['classic','jewel','night',.93]
+  }[scene];
+  if(!demo)return;
+  const [style,place,light,scale]=demo;
+  let layers=[{motion:scene,keys:[[0,480,418,scale]]}];
+  if(scene==='expression')layers=[
+    {sprite:'表情/男生-07-疑惑',changes:[[.73,'表情/男生-05-惊讶'],[1.83,'表情/男生-03-害羞'],[2.88,'表情/男生-02-大笑']],keys:[[0,339,554,1.01]]},
+    {sprite:'表情/女生-06-期待',changes:[[.35,'表情/女生-04-眨眼'],[1.23,'表情/女生-02-大笑'],[2.57,'表情/女生-01-微笑']],keys:[[0,666,562,1.02]]}
+  ];
+  if(scene==='stride')layers=[
+    {motion:scene,keys:[[0,326,397,scale]],duration:3.6},
+    {motion:scene,role:'girl',keys:[[0,591,445,scale+.04]],duration:3.6,hit:1.57}
+  ];
+  if(scene==='sprint')layers=[
+    {motion:scene,keys:[[0,303,397,scale]],speed:.35,offset:.5},
+    {motion:scene,role:'girl',flip:true,keys:[[0,662,445,scale+.04]],speed:.35,offset:.5}
+  ];
+  if(scene==='message')layers=[
+    {motion:scene,keys:[[0,343,419,scale]]},
+    {motion:scene,role:'girl',offset:-.63,keys:[[0,623,419,scale]]}
+  ];
+  if(scene==='highFive')layers=[
+    {sprite:'配角/01-眼镜男生-扶包',changes:[[1.07,'配角/01-眼镜男生-挥手']],shadow:true,keys:[[0,218,395,.29]]},
+    ...layers,
+    {sprite:'配角/06-柯基-歪头',changes:[[1.33,'配角/06-柯基-奔跑']],shadow:true,
+      keys:[[0,755,437,.23],[1.33,755,437,.23],[1.63,696,381,.23],[1.91,642,437,.23],[2.45,438,449,.23],[3.6,-80,456,.23]]}
+  ];
+  return {start:0,end:3.6,focus:.5,move:'push',hd:{layers,stage:{style,place,light,seed:739,weather:style==='winter'?'snow':''}}};
+}
+$('hit').onclick=()=>{
+  play(false);
+  const name=$('scene').value;
+  seconds=({classic:1.58,coast:.9,album:1.1,y2k:1.6,expression:1.84,stride:1.8,sprint:2}[name]??data.rigs.motions[name]?.hit??1);
+  paint();
+};
 function paint(){
   const scene=$('scene').value;
   $('seek').value=seconds;$('clock').textContent=seconds.toFixed(2)+' s';
   g.clearRect(0,0,960,540);
-  if(scene==='together'){
-    PixelHD.render(g,{start:0,hd:{background:['#2d335e','#a56365','#edb777'],
-      layers:[{motion:'together',keys:[[0,480,449,.49]]}]}},seconds,[],0);
-  }else PixelHD.demo(g,scene,seconds);
+  const shot=preview(scene);
+  if(shot)PixelHD.render(g,shot,seconds,[],0);
+  else PixelHD.demo(g,scene,seconds);
 }
 function tick(now){
   if(playing){seconds=(seconds+(now-last)/1000)%3.6;paint()}
   last=now;requestAnimationFrame(tick)
 }
-PixelHD.load([...Object.values(PixelHD.poses),'配角/07-白兔-熟睡','双人/06-拥抱'].map(sprite=>({sprite})),data.catalog,url)
+const examples=Array.from($('scene').options,o=>preview(o.value)?.hd.layers||[]).flat();
+const whole=['配角/07-白兔-熟睡','双人/06-拥抱',...Object.values(data.rigs.motions).flatMap(row=>row.sprites)];
+PixelHD.load([...examples,...whole.map(sprite=>({sprite}))],data.catalog,url,data.rigs)
 .then(()=>{last=performance.now();requestAnimationFrame(tick)});
 </script></html>

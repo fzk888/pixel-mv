@@ -4,6 +4,8 @@
 
 听实际片段。选出一句最有画面感的词、一个主要动作、一个能发生变化的道具。对照手边最近一两支作品的开头和副歌，找出重复的场景与动作。工程里用两三句话记下这首歌的新看点、主色与强调色、人物服装、空间和字幕方案。没有旧作就直接从本曲确定。用户点名延续的设计优先保留。
 
+3.0 默认用[高清编排](hd.md)在五套画风中保持同一组主角。画风控制空间、光色和画笔，按歌词选动作。下表的换色、银发、专用服装和整套旧场面需要 `--legacy` 或另画。每首歌都要根据实际内容重新搭景。
+
 | 方向 | 适合的画面 | 落地方式 |
 | --- | --- | --- |
 | 经典城市四季 | 雨夜街区、橙红树冠、游戏地图、围巾与外套 | `--style classic`，命令行默认值 |
@@ -16,12 +18,12 @@
 用角色的发型、眼睛间距、脸部轮廓和头身比保持辨识度。换季时把同一组动作的完整人物一起换掉。缺动作就补同画风原画，或换成有同样表达作用的道具镜头。不要把旧衣服的胳膊、不同大小的脸拼进来。运动过程中检查手指与花束、两人牵手、鞋底与地面。避免让每一首歌都从双人背影开始。
 
 <a id="coast"></a>
-## 海风包
+## 原版海风包
 
 [配置环境](studio.md)后可直接新建。以下命令沿用运行手册中的变量，输出使用新路径。
 
 ```powershell
-& $py $mv --project ./studio/summer --audio ./song.m4a --title "歌名" --language zh --style coast --mode beat --plan-only
+& $py $mv --project ./studio/summer --audio ./song.m4a --title "歌名" --language zh --style coast --legacy --mode beat --plan-only
 & $py "$skill/scripts/gallery.py" ./studio/summer-cast.html --style coast
 & $py $mv --project ./studio/summer --resume --preview
 ```
@@ -54,7 +56,7 @@ customActions.breeze = ({u, person, daisy, wind}) => {
 & $py $mv --project ./studio/summer-new --resume --from 0 --to 4 --out ./studio/check.mp4
 ```
 
-原目录须含 source.json 与 web/timeline.json。支持标准 2.2 至 2.7 工程，保持歌词与字级时间、节拍网格、镜头起止、运镜字段、内置转场类型和高光标记。新目录重新选动作、背景、构图，使用目标包的标题与字幕样式。原有自定义 JS 和手工构图需要按需迁移。已有 `titleDuration` 为零且有歌名时，新工程补通用标题，可再设为零。原音频仍引用本地文件。切换前后核对首尾、所有切点及字幕，查看 `review.md` 的待处理项。新歌不要复用上一首的切点。
+原目录须含 source.json 与 web/timeline.json。支持标准 2.2 至 3.0 工程，保持歌词与字级时间、节拍网格、镜头起止、运镜字段、内置转场类型和高光标记。新目录重新选动作、背景、构图，使用目标包的标题与字幕样式。需要原版像素时另加 `--legacy`。原有自定义 JS 和手工构图需要按需迁移。已有 `titleDuration` 为零且有歌名时，新工程补通用标题，可再设为零。原音频仍引用本地文件。切换前后核对首尾、所有切点及字幕，查看 `review.md` 的待处理项。新歌不要复用上一首的切点。
 
 ## 逐字和原音
 

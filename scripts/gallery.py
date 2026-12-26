@@ -4,6 +4,8 @@ import base64
 import json
 from pathlib import Path
 
+from hd import RIGS, SCRIPTS
+
 def build(output, style="classic"):
     src = Path(__file__).resolve().parents[1] / "assets"
     if style == "hd":
@@ -11,8 +13,8 @@ def build(output, style="classic"):
         catalog = json.loads((hd/"catalog.json").read_text(encoding="utf-8"))
         files = {k:base64.b64encode((hd/"art"/f"{k}.webp").read_bytes()).decode("ascii")
                  for k in catalog.values()}
-        code = "window.HDData="+json.dumps(dict(catalog=catalog, files=files), ensure_ascii=False)+";\n"
-        for script in ("scenes","motion","together","player"):
+        code = "window.HDData="+json.dumps(dict(catalog=catalog, files=files, rigs=RIGS), ensure_ascii=False)+";\n"
+        for script in SCRIPTS:
             code += (hd/f"{script}.js").read_text(encoding="utf-8")+"\n"
         page = (hd/"gallery.html").read_text(encoding="utf-8")
         with output.open("x", encoding="utf-8") as f:

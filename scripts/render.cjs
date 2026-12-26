@@ -8,7 +8,7 @@ const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 const { parseArgs } = require('node:util');
 
-const keys = ['page', 'out', 'audio', 'from', 'to', 'fps', 'width', 'height', 'chrome', 'audio-mode'];
+const keys = ['page', 'out', 'audio', 'from', 'to', 'fps', 'width', 'height', 'chrome', 'audio-mode', 'trace'];
 const { values: args } = parseArgs({ options: {
   cover: {type:'boolean'},
   ...Object.fromEntries(keys.map(key => [key, {type:'string'}]))
@@ -86,15 +86,17 @@ async function main() {
     fs.mkdirSync(path.dirname(output), {recursive:true});
     ff = spawn('ffmpeg',options,{stdio:['pipe','ignore','inherit']});
     const done = once(ff, 'close');
+    const traces = [];
     async function* frames() {
       for (let i = 0; i < frameCount; i++) {
         if (pageError) throw pageError;
-        const png = await page.evaluate(async ({t, width, height}) => {
+        const {png,trace} = await page.evaluate(async ({t, width, height, audit}) => {
           await window.mv.render(t);
           const c = document.querySelector('#video');
           if (!c || !c.width || c.width * height !== width * c.height) throw Error('Canvas missing or aspect ratio mismatch');
-          return c.toDataURL('image/png').split(',')[1];
-        }, {t: start + i / fps, width, height});
+          return {png:c.toDataURL('image/png').split(',')[1],trace:audit?window.mv.trace:null};
+        }, {t: start + i / fps, width, height, audit:!!args.trace});
+        if (args.trace) traces.push(trace);
         if (pageError) throw pageError;
         yield Buffer.from(png, 'base64');
         if (i % (fps * 10) === 0) console.log(i + '/' + frameCount);
@@ -102,6 +104,7 @@ async function main() {
     }
     const [, [status]] = await Promise.all([pipeline(frames(), ff.stdin), done]);
     if (status !== 0) throw Error('Encoder exit ' + status);
+    if (args.trace) fs.writeFileSync(args.trace,JSON.stringify(traces),{flag:'wx'});
     fs.linkSync(tmp, output);
     console.log(output, frameCount, 'frames');
   } finally {

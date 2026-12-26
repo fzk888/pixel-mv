@@ -9,7 +9,7 @@
   const frames = {part:3,detail:3,frost:3,save:3,music:3,gift:3,camera:3,chess:3,ticket:3,
     leaf:3,snow:3,rain:3,argue:3,candle:4,boy:4,girl:4,alone:1,reach:1};
   const scale = {'远景':.52,'全景':.7,'中景':.92,'近景':1.12,'特写':1.33};
-  let film, render, spectrum, scenePack;
+  let film, render, spectrum, scenePack, outgoing, metrics;
   function bandsAt(t) {
     const {center, step, levels}=spectrum;
     const at=clamp((t-center)/step/Math.max(1,levels.length-1))*(levels.length-1);
@@ -56,9 +56,14 @@
     const beats = s.pace==='beat' ? film.rhythm.grid : film.beats;
     const beat = Math.max(0,...beats.filter(b=>b<=t && b>t-.22).map(b=>1-(t-b)/.22));
     if (s.hd) {
-      PixelHD.render(g,s,t,bands,beat);
-      if(film.style!=='coast' && film.title && t<film.titleDuration)
-        title(g,film.title,t,film.titleDuration,true);
+      const trace=PixelHD.render(g,s,t,bands,beat,false,images);
+      if(t>=s.end)outgoing=trace;
+      else metrics=trace;
+      if(film.title && t<film.titleDuration){
+        g.save();g.globalAlpha=clamp((film.titleDuration-t)*4);
+        PixelHD.logo(g,film.title,480,68,452,71,film.style,t/film.titleDuration);
+        g.restore();
+      }
       return;
     }
     const box = (x,y,w,h,c) => { g.fillStyle=c; g.fillRect(round(x),round(y),round(w),round(h)); };
@@ -404,7 +409,25 @@
         const dx=round(W*r);frame(old,-dx);frame(next,W-dx);return;
       }
       frame(old);g.beginPath();
-      if(type==='iris')g.arc(480,270,560*r,0,2*PI);
+      if(type==='match'){
+        // The outgoing hand, phone or seal is still moving during the overlap.
+        const item=outgoing?.find(row=>row.marks.prop || row.marks.phone || row.marks.star || row.marks.seal) || outgoing?.[0];
+        const m=item?.marks||{};
+        const [x,y]=m.prop||m.phone||m.star||m.seal||m.leftPalm||m.focus||[480,270];
+        const far=Math.hypot(Math.max(Math.abs(x),Math.abs(W-x)),Math.max(Math.abs(y),Math.abs(H-y)));
+        const radius=far*r;
+        if(m.prop||m.phone||m.seal){
+          const w=radius*(m.phone?1:1.28),h=radius*(m.phone?1.55:1);
+          g.roundRect(x-w,y-h,w*2,h*2,radius*.2);
+        }else if(m.star){
+          for(let i=0;i<10;i++){
+            const a=i*PI/5-PI/2+p*.39, d=radius*(i%2?1.12:2.4);
+            g.lineTo(x+cos(a)*d,y+sin(a)*d);
+          }
+          g.closePath();
+        }else g.arc(x,y,radius,0,2*PI);
+      }
+      else if(type==='iris')g.arc(480,270,560*r,0,2*PI);
       else if(type==='spark')g.arc(480,282,650*p,0,2*PI);
       else if(type==='lantern')for(let j=0;j<30;j++)g.rect(j*32,H-(p*805-178*random(j)),32,850);
       else if(type==='petal')for(let y=0;y<H;y+=6)g.rect(0,y,Math.max(0,(p*1.45-.22+sin(y*.028)*.06+y/4200)*W),6);
@@ -419,6 +442,8 @@
   }
   // Portrait art is composed from the original plate and a complete pose.
   async function cover() {
+    if(film.castPack==='hd')
+      return PixelHD.cover(film,bandsAt(film.cover.at),images);
     if(scenePack)return scenePack.cover(film);
     const portrait = document.createElement('canvas');
     portrait.width=1080; portrait.height=1440;
@@ -462,9 +487,11 @@
     spectrum=await (await fetch('spectrum.json')).json();
     if (film.shots.some(s=>s.hd)) await PixelHD.init(film.shots);
     scenePack={winter:window.Winter,album:window.Album,y2k:window.Y2K}[film.style];
-    if(film.style==='winter')await WinterCast.init(film.winter);
-    else await PixelCast.load(film.castPack==='coast' || film.style==='album' ? undefined : film.shots.map(s=>s.action));
-    if (film.style==='y2k')Y2K.tint(film.wardrobe);
+    if(film.castPack!=='hd'){
+      if(film.style==='winter')await WinterCast.init(film.winter);
+      else await PixelCast.load(film.castPack==='coast' || film.style==='album' ? undefined : film.shots.map(s=>s.action));
+      if (film.style==='y2k')Y2K.tint(film.wardrobe);
+    }
     await Promise.all(Object.entries(film.art).map(async ([id,path])=>{
       const img=images[id]=new Image();img.src=path;
       try{await img.decode();}catch{throw Error('Missing image '+path);}
@@ -483,7 +510,7 @@
     let opening;
     const paint=PixelMV.create(canvas,{duration:film.duration,shots,cues:film.cues,
       caption:(g,cue,t,w,h)=>{
-        if(film.style==='coast' && film.title && t<film.titleDuration)
+        if(film.castPack!=='hd' && film.style==='coast' && film.title && t<film.titleDuration)
           scaledTitle(g,t);
         // Composite the opening before captions so the current lyric never jumps back.
         if(opening){
@@ -501,7 +528,7 @@
       first.width=canvas.width;first.height=canvas.height;
       const ctx=first.getContext('2d');ctx.imageSmoothingEnabled=false;
       shots[0].draw(ctx,0,0,0);
-      if(film.style==='coast' && film.title && film.titleDuration)
+      if(film.castPack!=='hd' && film.style==='coast' && film.title && film.titleDuration)
         scaledTitle(ctx,0);
       opening=first;
     }
@@ -513,5 +540,6 @@
       tick();
     }
   }
-  window.mv={cover,ready:start().catch(e=>{document.querySelector('#status').textContent=e;throw e;}),render:t=>render(t)};
+  window.mv={cover,ready:start().catch(e=>{document.querySelector('#status').textContent=e;throw e;}),
+    render:t=>{metrics=null;outgoing=null;render(t)},get trace(){return metrics}};
 })();

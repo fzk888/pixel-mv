@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pixel MV</title>
+<style>html{background:#201c2c;color-scheme:dark}body{margin:0;display:grid;place-content:center;min-height:100vh}main{width:min(100vw,calc((100vh - 70px)*16/9))}canvas{display:block;width:100%;cursor:pointer}audio{display:block;width:100%;margin:8px auto}</style></head>
+<body><main><canvas id="video" aria-label="播放或暂停"></canvas><audio controls preload="metadata"></audio></main>
+<script src="kit/ink.js"></script><script src="kit/cast.js"></script><script src="kit/motion.js"></script>
+<script src="kit/expression.js"></script><script src="kit/kinetics.js"></script>
+<script src="kit/sprites.js"></script><script src="kit/portrait.js"></script>
+<script src="kit/blocking.js"></script><script src="kit/reel.js"></script>
+<script src="score.js"></script>
+<script src="story.js"></script>
+<script>
+document.title=score.title||document.title;
+const player=document.querySelector('audio');
+if(!new URLSearchParams(location.search).has('export')){
+  player.src=location.protocol==='file:'?score.track||'':(score.track||'/track');
+}
+function film(p,cast){
+ const story=compose(p,cast,blocking(p,cast),score);
+ const shots=score.shots.map(s=>{
+   const draw=story.scenes[s.scene];
+   if(typeof draw!=='function')throw Error('Missing scene '+s.scene+' at '+s.start);
+   return {...s,draw}
+ });
+ return {...story,shots};
+}
+window.mv=direct(document.querySelector('#video'),film,{
+ duration:score.duration,lyrics:score.cues.map(c=>({...c,times:c.times||c.estimatedWordTimes})),
+ originals,base:score.caption.base,color:score.caption.progress,outline:score.caption.outline
+});
+</script></body></html>

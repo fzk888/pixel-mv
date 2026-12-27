@@ -88,18 +88,22 @@ async function main() {
     const done = once(ff, 'close');
     const traces = [];
     async function* frames() {
+      let progressAt = 0;
       for (let i = 0; i < frameCount; i++) {
         if (pageError) throw pageError;
         const {png,trace} = await page.evaluate(async ({t, width, height, audit}) => {
           await window.mv.render(t);
           const c = document.querySelector('#video');
           if (!c || !c.width || c.width * height !== width * c.height) throw Error('Canvas missing or aspect ratio mismatch');
-          return {png:c.toDataURL('image/png').split(',')[1],trace:audit?window.mv.trace:null};
+          return {png:c.toDataURL('image/png').split(',')[1],trace:audit?(window.mv.audit??window.mv.trace):null};
         }, {t: start + i / fps, width, height, audit:!!args.trace});
         if (args.trace) traces.push(trace);
         if (pageError) throw pageError;
         yield Buffer.from(png, 'base64');
-        if (i % (fps * 10) === 0) console.log(i + '/' + frameCount);
+        if (Date.now() >= progressAt || i + 1 === frameCount) {
+          console.log((i + 1) + '/' + frameCount);
+          progressAt = Date.now() + 15000;
+        }
       }
     }
     const [, [status]] = await Promise.all([pipeline(frames(), ff.stdin), done]);

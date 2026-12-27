@@ -1,4 +1,4 @@
-"""Pixel MV 3.2: build an editable project, preview, export and inspect it."""
+"""Pixel MV 3.3: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -15,6 +15,7 @@ import webbrowser
 
 from director import plan
 import hd
+import stage
 import y2k
 import winter
 from verification import compare_audio, storyboard
@@ -54,6 +55,9 @@ def prepare(args, folder, source):
         if not cues:
             raise SystemExit("No lyrics detected. Check the audio, supply --lyrics, or select --instrumental.")
     title = args.title if args.title is not None else source.stem
+    if args.stage:
+        info.update(title=title, method=method, cues=cues)
+        return stage.create(folder, source, info, raw)
     style = args.style or "classic"
     shots = direct(args, info, cues, title, style)
     intro = max(1.2, shots[0]["end"]) if shots[0]["pace"] == "beat" else shots[0]["end"]
@@ -86,7 +90,7 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     for name in ["pixel-mv.js", "custom.js", "stage.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
-    info.update(version="3.2", style=style, castPack=cast if legacy else "hd")
+    info.update(version="3.3", style=style, castPack=cast if legacy else "hd")
     if legacy:
         shutil.copy2(assets/"actors.js", web/"actors.js")
         shutil.copytree(pack/"motion", web/"motion")
@@ -459,6 +463,7 @@ def main():
     p.add_argument("--to", type=float)
     p.add_argument("--environment", action="store_true", help="Wider HD or classic framing in a new project")
     cast = p.add_mutually_exclusive_group()
+    cast.add_argument("--stage", action="store_true", help="New editable Canvas story with the HD actor kit")
     cast.add_argument("--hd", action="store_true", help="Use HD direction and cast (default for new projects)")
     cast.add_argument("--legacy", action="store_true", help="Use the original pixel cast and 2.x direction")
     p.add_argument("--width", type=int, choices=[480,960,1280,1920], default=1920)
@@ -471,6 +476,9 @@ def main():
     if args.align and not args.lyrics:
         p.error("--align requires --lyrics")
     folder = args.project.resolve()
+    if args.stage and any((args.style, args.direction, args.environment, args.mode, args.loop,
+                           args.bpm, args.restyle_from, args.resume)):
+        p.error("Use --stage to start a custom project. Set cuts, lighting and actions in web/. Use --resume alone afterwards.")
     if (args.hd or args.legacy) and args.resume:
         p.error("Resume preserves the project renderer. Use --restyle-from for a new project.")
     web = folder/"web"
@@ -502,6 +510,8 @@ def main():
         if not (args.resume and (args.cover or args.framing)) and source.stat().st_size != source_info["bytes"]:
             p.error("Audio size changed. Use the same recording or start a new project.")
         info = json.loads((base/"web/timeline.json").read_text(encoding="utf-8-sig"))
+        if args.restyle_from and info.get("castPack") == "stage":
+            p.error("Custom scene functions live in story.js. Start a new stage project or edit the scene art.")
         if args.restyle_from:
             info["shots"] = direct(args, info, info["cues"], info["title"], args.style, locked=True)
             info.pop("cast", None)
@@ -523,7 +533,12 @@ def main():
                 shot["castHeight"] = (.31 if action.startswith("pair.") and shot["size"] != "远景"
                                       else {"远景": .17, "全景": .22, "中景": .25, "近景": .33, "特写": .48}[shot["size"]])
         save(web/"timeline.json", info)
-    inspect(info, folder, args.fps)
+    custom = info.get("castPack") == "stage"
+    if custom:
+        validate_cues(info)
+        stage.sync(info, folder)
+    else:
+        inspect(info, folder, args.fps)
     if args.plan_only:
         return
     class Handler(SimpleHTTPRequestHandler):
@@ -569,7 +584,7 @@ def main():
         trace = None
         with tempfile.TemporaryDirectory(dir=folder) as scratch:
             frames = Path(scratch)/"frames.json"
-            if info.get("castPack") == "hd" and not (args.cover or args.framing):
+            if info.get("castPack") in ("hd", "stage") and not (args.cover or args.framing):
                 command += ["--trace",str(frames)]
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
@@ -585,7 +600,9 @@ def main():
     subprocess.run([sys.executable, str(ROOT/"scripts"/"review.py"), str(output), str(review),
                     "--step", step, "--decode"], check=True)
     audit_video(output,review,info,args.start,end,args.fps,source,copy)
-    if trace is not None:
+    if custom and trace is not None:
+        stage.review(review,trace,args.start,args.fps)
+    elif trace is not None:
         from hd_review import review_performance
         review_performance(output,review,info,trace,args.start,args.fps,folder)
 

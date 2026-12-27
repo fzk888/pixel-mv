@@ -194,13 +194,16 @@ function ensemble(p) {
     path(shape,null,rim,24);path(shape,null,d,18.7);
     line([sx-4,sy,mx-4,my,x-4,y-15],m,3.1);
     group(x,y-9,1,()=>{
+      const shoe=(o.id||o.style)+(k<0?'/leftFoot':'/rightFoot');
       box(-10,-12,20,9,2,m,rim,2);
       if(o.back){
+        p.avoidCaption?.(shoe,-12,-6,24,16);
         box(-11,-5,22,14,6,paper,rim,2.5);line([-9,5,9,5],'#bf8581',1.8);
         box(-5,-4,10,5,2,b);return
       }
       const dir=o.facing==='profile'?(o.style==='girl'?-1:1):(abs(o.look||0)>.67?Math.sign(o.look):k);
       loc(0,0,0,dir,1,()=>{
+        p.avoidCaption?.(shoe,-13,-10,33,20);
         path('M-12 6L-11 -5Q-4 -11 5 -8Q19 -7 19 3Q18 10 -5 9Q-13 9 -12 6Z',paper,rim,2.7);
         curve([-10,4,1,8,17,3],'#bf8581',1.7);line([4,-6,0,-2,6,-3],b,2.4)
       })
@@ -208,7 +211,8 @@ function ensemble(p) {
   }
   function paw(o,k,x,y,a=0,sz=1) {
     group(x,y,sz,()=>{
-      if(o.style==='boy'||o.style==='girl')p.tag?.((o.id||o.style)+(k===-1?'/left':'/right'));
+      p.avoidCaption?.((o.id||o.style)+(k<0?'/left':'/right'),-13,-13,26,26);
+      if(o.id||o.style==='boy'||o.style==='girl')p.tag?.((o.id||o.style)+(k===-1?'/left':'/right'));
       const mc=o.mitten?outfit(o.mitten):null;
       if(o.point===k) {
         path('M-9 -3Q-8 -11 2 -10L16 -11Q24 -10 20 -5L11 -2Q16 11 1 11Q-10 10 -9 -3Z',skin,rim,2.6)
@@ -265,7 +269,12 @@ function ensemble(p) {
     const lead=o.style==='girl'||o.style==='boy';
     if(lead&&!p.portraits)throw Error('主角需要定稿精灵及相应朝向，请检查人物素材');
     if(o.shadow!==false)shadow(x,y+3,54*z,8*z,o.shade??.18);
+    const floor=p.tag&&o.planted!=null&&!o.hideLegs?c.getTransform().inverse():null;
     loc(x,y,turn,z*(o.wide||1),z*(o.high||1),()=>{
+      if(floor){
+        if(o.planted<=0)p.tag((o.id||o.style)+'/leftFoot',lf[0],lf[1],floor);
+        if(o.planted>=0)p.tag((o.id||o.style)+'/rightFoot',rf[0],rf[1],floor)
+      }
       const limb=(k,draw=true)=>arm(o,col,k,body((o.facing==='profile'?7:29)*k,-107),k===-1?L:R,k===-1?o.le:o.re,draw);
       edge(o.edge??4,()=>{
         if(!p.outline&&p.record){

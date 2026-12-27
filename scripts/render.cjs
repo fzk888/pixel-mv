@@ -62,8 +62,13 @@ async function main() {
     }
     const frameCount = Math.ceil((end - start) * fps - 1e-7);
     if (!frameCount) throw Error('No frames');
+    // Aligned clips must make the same >= cut decisions as a full render.
+    // Keep an intentionally sub-frame trim at its exact requested origin.
+    const first = Math.round(start * fps);
+    const timeAt = Math.abs(start * fps - first) < 1e-7
+      ? i => (first + i) / fps : i => start + i / fps;
     if (args.framing) {
-      await require('./framing.cjs')(page, args.framing, output, start, frameCount, fps);
+      await require('./framing.cjs')(page, args.framing, output, start, frameCount, fps, timeAt);
       if (pageError) throw pageError;
       return;
     }
@@ -96,7 +101,7 @@ async function main() {
           const c = document.querySelector('#video');
           if (!c || !c.width || c.width * height !== width * c.height) throw Error('Canvas missing or aspect ratio mismatch');
           return {png:c.toDataURL('image/png').split(',')[1],trace:audit?(window.mv.audit??window.mv.trace):null};
-        }, {t: start + i / fps, width, height, audit:!!args.trace});
+        }, {t: timeAt(i), width, height, audit:!!args.trace});
         if (args.trace) traces.push(trace);
         if (pageError) throw pageError;
         yield Buffer.from(png, 'base64');

@@ -1,4 +1,4 @@
-"""Pixel MV 3.3: build an editable project, preview, export and inspect it."""
+"""Pixel MV 3.4: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -90,7 +90,7 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     for name in ["pixel-mv.js", "custom.js", "stage.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
-    info.update(version="3.3", style=style, castPack=cast if legacy else "hd")
+    info.update(version="3.4", style=style, castPack=cast if legacy else "hd")
     if legacy:
         shutil.copy2(assets/"actors.js", web/"actors.js")
         shutil.copytree(pack/"motion", web/"motion")
@@ -601,7 +601,7 @@ def main():
                     "--step", step, "--decode"], check=True)
     audit_video(output,review,info,args.start,end,args.fps,source,copy)
     if custom and trace is not None:
-        stage.review(review,trace,args.start,args.fps)
+        stage.review(review,trace,args.start,args.fps,info.get("expectedContacts", ()),video=output)
     elif trace is not None:
         from hd_review import review_performance
         review_performance(output,review,info,trace,args.start,args.fps,folder)

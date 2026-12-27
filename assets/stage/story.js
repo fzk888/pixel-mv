@@ -1,7 +1,7 @@
 // Replace the rehearsal in your project. Each scene receives (song time, shot time, progress, shot).
 function compose(p,cast,stage,score){
   const {rect,box,grad,ball,jump,sm,cos,sin,star,shine,text}=p;
-  const {turn,carry,planes,air,action}=stage;
+  const {turn,carry,planes,air,action,step,sequence}=stage;
   function rehearse(t,u,k){
     // Continuous across lyric boundaries. Change only the elapsed origin to restart.
     const a=t%6,pose=action(a,.18,.81,1.96,2.64);
@@ -17,14 +17,16 @@ function compose(p,cast,stage,score){
       }],
       [1,()=>{
         const face=sm(a,4.13,4.94)*(1-sm(a,5.01,5.83));
+        const reaction=sequence(a,[.81,1.78,4.23],{delay:.12});
         const boy=turn({style:'boy',x:355,y:440,s:1.25,coat:'teal',
           lean:.1*pose.reach,blinks:[t-a+1.87],mood:a<1.5?'soft':a<2.42?'wow':'shy'},.26+.74*face);
-        const girl=turn({style:'girl',x:605,y:440,s:1.25,coat:'coral',skirt:true,look:-1,
+        const girl=turn({style:'girl',x:605,y:440,s:1.25,coat:'coral',skirt:true,look:-1,nod:-6*reaction.impact,
           lean:-.085*receive.reach,mood:a<1.39?'think':a<2.13?'oops':a<3.62?'joy':'soft'},.26+.74*sm(a,4.26,5.02)*(1-sm(a,5.1,5.96)));
         const token={id:'sample',x:435+45*lift+45*guide-90*sm(a,5.12,5.86),y:table-40-74*(lift-putDown)-7*jump(a,5.12,5.86),
           angle:.23*sin(t*3)*(lift-putDown)-p.tau*sm(a,5.12,5.86),bounds:[-43,-43,86,86],
           draw(){star(0,0,5,44,24,'#ffca62',p.ink,3);shine(-7,-10,8)}};
-        carry(token,[boy,girl],[
+        const approach=a<4.96 ? step({...girl,x:642},a,.95,1.75,-37) : step(girl,a,4.96,5.92,37);
+        carry(token,[boy,approach],[
           {i:0,hand:'R',at:[-22,8],weight:pose.reach},
           {i:1,hand:'L',at:[22,8],weight:receive.reach}
         ],t)

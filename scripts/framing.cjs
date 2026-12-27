@@ -33,7 +33,7 @@ async function openingSheet(page, shots, output, count, fps) {
   return {file,samples};
 }
 
-module.exports = async function framing(page, timeline, output, start, frameCount, fps) {
+module.exports = async function framing(page, timeline, output, start, frameCount, fps, timeAt) {
   const {shots} = JSON.parse(fs.readFileSync(timeline, 'utf8').replace(/^\uFEFF/, ''));
   const samples = [];
   const boundary = t => Math.ceil((t - start) * fps - 1e-7);
@@ -44,7 +44,7 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
     // The incoming blend lasts at most 30% of a shot. Leave the last column
     // on the last actual frame, where a push-in can clip a face or a prop.
     const frames = [...new Set([first + Math.floor((end-first)*.32), first + Math.floor((end-first)/2), end-1])];
-    samples.push({shot:i+1, size:shot.size, frames, follow:shot.hd?.follow,
+    samples.push({shot:i+1, size:shot.size, frames, times:frames.map(timeAt), follow:shot.hd?.follow,
       layers:shot.hd?.layers.map(({companion,pose})=>({support:!!companion,pose})) || []});
   }
   if (!samples.length) throw Error('所选区间内没有可取样的镜头');
@@ -54,7 +54,7 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
   const report = [];
   for (let offset=0; offset<samples.length; offset+=6) {
     const file = 'framing-'+String(offset/6+1).padStart(3,'0')+'.jpg';
-    const {jpg,rows} = await page.evaluate(async ({list,start,fps,file}) => {
+    const {jpg,rows} = await page.evaluate(async ({list,file}) => {
       const canvas = document.createElement('canvas'), g = canvas.getContext('2d');
       const video = document.querySelector('#video');
       // Redraw each carried object by itself, using the actual grip, rotation
@@ -85,7 +85,7 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
         const row = {shot:s.shot, size:s.size, file, row:i+1, samples:[]};
         rows.push(row);
         for (const [j,frame] of s.frames.entries()) {
-          const time=start+frame/fps;
+          const time=s.times[j];
           await window.mv.render(time);
           const trace=window.mv.trace || [];
           const boxes=[];
@@ -104,9 +104,11 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
             add(prop?'prop':extra?'support':'lead',pose||name,bounds);
           }
           for(const box of trace.measured||[]) add('prop',box.label,box.bounds);
-          row.samples.push({frame,songTime:+time.toFixed(6),boxes});
+          const captionRisks=window.mv.audit?.captionRisks?.slice();
+          row.samples.push({frame,songTime:+time.toFixed(6),boxes,captionRisks});
           const pct=v=>Math.round(v*100)+'%';
           const tags=[s.follow==='prop'?'跟物':''];
+          if(captionRisks?.length)tags.push('查字幕遮挡');
           for(const [role,caption] of [['lead','主体高'],['support','配角高'],['prop','物宽']]) {
             const values=boxes.filter(b=>b.role===role).map(b=>role==='prop'?b.width:b.height);
             if(values.length) tags.push(caption+pct(Math.max(...values)));
@@ -115,12 +117,12 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
           g.drawImage(video,x,y,W,H);
           g.fillStyle='#ffde97';
           g.fillText('#'+s.shot+'  '+s.size+'  '+time.toFixed(2)+'s',x+6,y+H+18);
-          g.fillStyle='#ceede9';
+          g.fillStyle=captionRisks?.length?'#ff9980':'#ceede9';
           g.fillText(tags.filter(Boolean).join('   '),x+149,y+H+18,W-154);
         }
       }
       return {jpg:canvas.toDataURL('image/jpeg',.94).split(',')[1],rows};
-    }, {list:samples.slice(offset,offset+6),start,fps,file});
+    }, {list:samples.slice(offset,offset+6),file});
     fs.writeFileSync(path.join(output,file),Buffer.from(jpg,'base64'),{flag:'wx'});
     report.push(...rows);
   }

@@ -15,13 +15,14 @@ if(!new URLSearchParams(location.search).has('export')){
   player.src=location.protocol==='file:'?score.track||'':(score.track||'/track');
 }
 function film(p,cast){
- const story=compose(p,cast,blocking(p,cast),score);
+ const stage=blocking(p,cast,typeof stagePictures==='undefined'?{}:stagePictures);
+ const story=compose(p,cast,stage,score);
  const shots=score.shots.map(s=>{
    const draw=story.scenes[s.scene];
    if(typeof draw!=='function')throw Error('Missing scene '+s.scene+' at '+s.start);
    return {...s,draw}
  });
- return {...story,shots};
+ return {...story,shots,ready:Promise.all([stage.ready,story.ready])};
 }
 window.mv=direct(document.querySelector('#video'),film,{
  duration:score.duration,lyrics:score.cues.map(c=>({...c,times:c.times||c.estimatedWordTimes})),

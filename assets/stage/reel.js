@@ -14,16 +14,20 @@ function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',o
   }
   resize(q.has('studio2x')||playback?2:1);
   let traces=[];
-  function record(name,label,x,y,w,h,pose){
+  function bounds(x,y,w,h){
     const m=c.getTransform(),corners=[[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(([i,j])=>m.transformPoint(new DOMPoint(i,j)));
     const xs=corners.map(a=>a.x/scale),ys=corners.map(a=>a.y/scale);
-    traces.push({layer:traces.length,name,pose,model:label,bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]})
+    return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]
+  }
+  function record(name,label,x,y,w,h,pose){
+    traces.push({layer:traces.length,name,pose,model:label,bounds:bounds(x,y,w,h)})
   }
   p.record=record;
   if(originals)p.portraits=bindCast(p,originals);
-  const marks={},contacts=[];
+  const marks={},contacts=[],zones=new Map(),captionRisks=[];
   // The QA player reads the actual draw transforms, not the story's target values.
   if(q.has('measure')||q.has('export')){
+    p.avoidCaption=(name,x,y,w,h)=>{if(!p.outline)zones.set(name,bounds(x,y,w,h))};
     p.contact=(label,a,b,limit=1)=>{if(!p.outline)contacts.push([label,a,b,limit])};
     p.tag=(name,x=0,y=0,local=null)=>{
       if(p.outline)return;
@@ -69,6 +73,10 @@ function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',o
     c.font='900 '+size+'px '+typeface;
     const widths=letters.map(a=>c.measureText(a).width);
     let x=480-widths.reduce((a,b)=>a+b,0)/2,y=496;
+    // Use the actual line width, not a fixed full-width no-go strip.
+    for(const [name,[l,top,right,bottom]] of zones){
+      if(right>x-4 && l<964-x && top<y+size/2+4 && bottom>y-size/2-4)captionRisks.push(name)
+    }
     let progress=x;
     for(let i=0;i<letters.length;i++)progress+=lin(t,...r.times[i])*widths[i];
     const layer=(fill,stroke,lw,dy=0)=>{
@@ -86,6 +94,7 @@ function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',o
     rect(0,0,960,540,'#fff0db');
     const i=shots.findLastIndex(s=>s.start<=t),s=shots[i];
     for(const id in marks)delete marks[id];contacts.length=0;
+    zones.clear();captionRisks.length=0;
     traces=[];isolate(()=>s.draw(t,t-s.start,(t-s.start)/(s.end-s.start),s));
     for(let b of bridges)if(t>=b[0]&&t<b[1])isolate(()=>b[2]((t-b[0])/(b[1]-b[0]),t));
     print();
@@ -119,5 +128,5 @@ function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',o
       })
     }
   }
-  return {ready,render,duration,shots,cover,marks,get trace(){return traces},get audit(){return {marks,contacts}}}
+  return {ready,render,duration,shots,cover,marks,get trace(){return traces},get audit(){return {marks,contacts,captionRisks}}}
 }

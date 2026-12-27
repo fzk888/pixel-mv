@@ -68,7 +68,7 @@ def inspect_band(frames, base, fill, border):
                 maxDrop=round(drop,3), changedShare=round(ratio,3), pixels=int(mask.sum()), tailPixels=tail)
 
 
-def inspect_movie(info, path):
+def movie_settings(info, path):
     def color(s):
         return np.array(list(bytes.fromhex(s.removeprefix('#'))),dtype=np.float32)
     style = info.get('caption', {})
@@ -77,11 +77,16 @@ def inspect_movie(info, path):
     if base.shape != (3,) or fill.shape != (3,) or np.array_equal(base,fill):
         raise ValueError("使用两种不同的 #RRGGBB 字幕颜色")
     probe = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
-        '-show_entries','stream=avg_frame_rate,duration','-of','json',str(path)])
+        '-show_entries','stream=avg_frame_rate,duration,width,height','-of','json',str(path)])
     stream = json.loads(probe)['streams'][0]
     fps = float(Fraction(stream['avg_frame_rate']))
     if abs(float(stream['duration'])-info['duration']) > 1/fps+.005:
         raise ValueError("需要从 0 秒开始、与工程等长的完整视频")
+    return stream,fps,base,fill,border
+
+
+def inspect_movie(info, path):
+    _,fps,base,fill,border = movie_settings(info,path)
     cmd = ['ffmpeg','-v','error','-xerror','-i',str(path),'-an','-vf',
            'scale=640:360:flags=area,crop=640:36:0:306','-pix_fmt','rgb24','-f','rawvideo','-']
     rows = []
@@ -115,12 +120,108 @@ def inspect_movie(info, path):
     return rows
 
 
+def inspect_glyphs(info, path, workspace):
+    """Follow each visible letter through the whole line, including later cuts."""
+    stream,fps,base,fill,_ = movie_settings(info,path)
+    if stream['width']*9!=stream['height']*16:
+        raise ValueError("逐字复核支持内置 16:9 字幕")
+    width = 1920 if stream['width']==1920 else 960
+    height = width*9//16
+    band = height//5
+    cues = info['cues']
+    job = dict(stage=info.get('castPack')=='stage',width=width,texts=[c['text'] for c in cues])
+    masks = json.loads(subprocess.check_output(
+        ['node',Path(__file__).resolve().with_name('lyric_masks.cjs')],cwd=workspace,
+        input=json.dumps(job).encode('utf-8')))
+    cmd = ['ffmpeg','-nostdin','-v','error','-xerror','-i',str(path),'-an','-vf',
+           f'scale={width}:{height}:flags=neighbor,crop={width}:{band}:0:{height-band}',
+           '-pix_fmt','rgb24','-f','rawvideo','-']
+    step = fill-base
+    size = width*band*3
+    ceil = lambda t: math.ceil(t*fps-1e-7)
+    result = []
+    frame = 0
+    with subprocess.Popen(cmd,stdout=subprocess.PIPE) as movie:
+        for i,(line,letters) in enumerate(zip(cues,masks),1):
+            spans = line.get('times') or line.get('estimatedWordTimes')
+            if not spans or len(spans)!=len(line['text']):
+                raise ValueError(f"第 {i} 句缺少逐字时间")
+            first,last = ceil(line['start']),ceil(line['end'])-1
+            glyphs, groups = [], []
+            for j,(ch,(a,b),indices) in enumerate(zip(line['text'],spans,letters),1):
+                if ch.isspace():
+                    continue
+                item = dict(cue=i,index=j,char=ch,start=a,end=b,pixels=len(indices),status='review')
+                result.append(item)
+                if min(last,ceil(b))<=max(first,math.floor(a*fps)-1) or len(indices)<6:
+                    item['reason'] = '字形或可见帧不足'
+                    continue
+                glyphs.append(item)
+                groups.append(indices)
+            if not groups:
+                continue
+            # One gather per frame. Keep watching completed letters until the
+            # line disappears, even across a cut or a long instrumental pause.
+            mask = np.concatenate(groups)
+            sizes = np.array([len(g) for g in groups])
+            offsets = np.cumsum(sizes)-sizes
+            shares, visibility = [], []
+            while frame<=last:
+                raw = movie.stdout.read(size)
+                if len(raw)!=size:
+                    raise ValueError(f"视频提前结束于第 {frame} 帧")
+                if frame>=first:
+                    diff = np.frombuffer(raw,np.uint8).reshape(-1,3)[mask]-base
+                    weights = (diff@step)/(step@step)
+                    residual = diff-weights.clip(0,1)[:,None]*step
+                    seen = (residual**2).sum(axis=1)<85**2
+                    visible = np.add.reduceat(seen,offsets)
+                    changed = np.add.reduceat(seen & (weights>.5),offsets)
+                    shares.append(changed/np.maximum(1,visible))
+                    visibility.append(visible/sizes)
+                frame+=1
+            for item,curve,seen in zip(glyphs,np.array(shares).T,np.array(visibility).T):
+                left = max(0,math.floor(item['start']*fps)-1-first)
+                right = min(last,ceil(item['end']))-first
+                drops = np.maximum.accumulate(curve)-curve
+                half = np.flatnonzero(curve>=.5)
+                pivot = (first+int(half[0]))/fps if half.size else None
+                duration = item['end']-item['start']
+                # Narrow glyphs, line endings and frame quantisation affect the
+                # midpoint. Treat flags as review hints rather than retiming.
+                affected = []
+                if seen.min()<.5: affected.append('字形或配色不符')
+                if curve[:left+1].max()>.4: affected.append('提前变色')
+                if curve[right]<.83: affected.append('尾笔未完成')
+                if drops.max()>.1:
+                    affected.append('进度倒退')
+                    item['dropAt'] = round((first+int(drops.argmax()))/fps,4)
+                if pivot is not None and abs(pivot-item['start']-.5*duration)>.33*duration+1/fps:
+                    affected.append('变色时机偏离')
+                item.update(finalShare=round(float(curve[right]),4),maxDrop=round(float(drops.max()),4),
+                            midpoint=None if pivot is None else round(pivot,4),
+                            status='review' if affected else 'ok')
+                if affected:
+                    item['reason']='、'.join(affected)
+        while movie.stdout.read(size):
+            pass
+        if movie.wait():
+            raise ValueError("视频解码失败")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project',type=Path,required=True)
     parser.add_argument('--text',type=Path,help='User-supplied plain lyrics in sung order')
     parser.add_argument('--video',type=Path,help='Full constant-frame-rate project export')
+    parser.add_argument('--glyphs',action='store_true',help='Check each timed character against the built-in subtitle renderer')
+    parser.add_argument('--out',type=Path,help='Optional new report path outside the project')
     args = parser.parse_args()
+    if args.glyphs and not args.video:
+        parser.error("--glyphs needs --video")
+    if args.out and args.out.exists():
+        parser.error("Choose a new --out report name")
     if not (args.text or args.video):
         parser.error("Provide --text and/or --video")
     info = json.loads((args.project/'web/timeline.json').read_text(encoding='utf-8-sig'))
@@ -134,7 +235,16 @@ def main():
     if args.video:
         report['wipe'] = inspect_movie(info,args.video)
         print('变色待复核句序',[r['cue'] for r in report['wipe'] if r['status']!='ok'])
-    output = args.project/'lyrics-check.json'
+    if args.glyphs:
+        report['glyphs'] = inspect_glyphs(info,args.video,args.project)
+        flags = [r for r in report['glyphs'] if r['status']!='ok']
+        print('已核字数',len(report['glyphs']),'需复看',len(flags))
+        for r in flags[:20]:
+            at = r.get('dropAt',r['start'])
+            print(f"第 {r['cue']} 句第 {r['index']} 字 · {at:.3f} s · {r['reason']}")
+    output = args.out or args.project/'lyrics-check.json'
+    if args.out:
+        output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2),encoding='utf-8')
     print(output)
 

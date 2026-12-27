@@ -1,5 +1,5 @@
 // All spatial helpers operate before the camera, with the stage in 960 × 540 units.
-function blocking(p,cast){
+function blocking(p,cast,pictures={}){
   const {group,loc,sm,lin,lerp,rnd,fade,jump,sin,cos,pi,tau}=p;
   // Change angle with a shoulder dip. No interpolation of eye or jaw geometry.
   function turn(o,k,reverse=false){
@@ -22,14 +22,62 @@ function blocking(p,cast){
     const a=obj.angle||0,z=obj.s??1;
     return [obj.x+z*(u*cos(a)-v*sin(a)),obj.y+z*(u*sin(a)+v*cos(a))]
   }
+  // Absolute beat times. A delayed response and a camera cut can query the
+  // same action independently, even if the playhead jumps backwards.
+  function sequence(t,hits,{delay=0,prep=.12,settle=.24,amounts}={}){
+    let count=0,advance=0,wind=0,impact=0;
+    for(const [i,hit] of hits.entries()){
+      const at=hit+delay;
+      if(t<at){
+        if(prep>0)wind=Math.max(wind,jump(t,at-prep,at));
+        continue
+      }
+      count++;
+      const k=settle>0?sm(t,at,at+settle):1;
+      advance+=(amounts?.[i]??1)*k;
+      impact=Math.max(impact,1-k)
+    }
+    return {count,advance,wind,impact}
+  }
+  // A short approach or recoil with the original face and freely posed arms.
+  // Each sole stays at its previous landing in stage space until its own swing.
+  function step(o,t,start,end,dx,dy=0,steps=2){
+    if(!(end>start&&Number.isInteger(steps)&&steps>=2))throw Error('Use at least two footfalls in a positive interval');
+    const u=sm(t,start,end),dir=dx<0?-1:1,s=o.s??1;
+    const n=Math.min(steps-1,Math.floor(u*steps)),phase=u*steps-n;
+    const swing=n%2?-dir:dir,lift=jump(phase,0,1);
+    const land=i=>i<0?0:i>=steps-2?1:(i+1.4)/steps;
+    const x0=o.x??0,y0=o.y??0;
+    const actor={...o,x:x0+dx*u,y:y0+dy*u,dy:(o.dy||0)-5*lift,walk:false,
+      planted:lift>1e-6?-swing:0};
+    if(s<=0)return actor;
+    const pose=cast.pose(actor,t);
+    const balance=lift*Math.min(1,Math.abs(dx)/(steps*s*15));
+    for(const k of [-1,1]){
+      const d=k===swing?lerp(land(n-2),land(n),sm(phase,0,1)):land(n-1);
+      const [x,y]=pose.local([x0+d*dx,y0+d*dy]);
+      const h=k===swing?lift:0;
+      // A head or torso turn during a step must not change the stance.
+      const foot=k*15;
+      actor[k<0?'lf':'rf']=[x+foot,y-14*h,dir*h*(.31-.59*phase)];
+      actor[k<0?'lk':'rk']=[foot+.5*x+dir*8*h,-36+.54*y-10*h];
+      // Counterbalance with the free arm only. A keyed hand always wins.
+      const hand=k<0?'L':'R';
+      if(!o[hand]&&balance)actor[hand]=[pose[hand][0]-k*swing*dir*9*balance,pose[hand][1]-4*balance]
+    }
+    return actor
+  }
+  // Aim a palm without taking over the drawing order of the other actor.
+  function reach(o,hand,target,t,weight=1){
+    const a=cast.pose(o,t),h=a[hand],u=p.sat(weight),[x,y]=a.local(target);
+    return {...o,[hand]:[lerp(h[0],x,u),lerp(h[1],y,u),...h.slice(2)]}
+  }
   // One or more contacts, including a shared grip while transferring ownership.
   // First solve each hand. Then draw the object and its contact marks independently.
   function carry(obj,people,contacts,t){
-    const actors=people.map(o=>({...o}));
+    const actors=people.slice();
     for(const {i,hand,at,weight=1} of contacts){
-      const o=actors[i],a=cast.pose(o,t);
-      const g=a.local(point(obj,at)),u=Math.max(0,Math.min(1,weight));
-      o[hand]=g.map((v,j)=>lerp(a[hand][j],v,u));
+      actors[i]=reach(actors[i],hand,point(obj,at),t,weight);
     }
     const poses=actors.map(o=>cast.actor(o,t));
     group(obj.x,obj.y,obj.s??1,()=>{
@@ -82,5 +130,33 @@ function blocking(p,cast){
       group(480+dx*2400,270,1,()=>paint(p,k,t))
     }]
   }
-  return {turn,walk,point,carry,action,planes,air,pass}
+  // Crop transparent gutters once. A pose change then uses the same baseline
+  // and apparent height, even when the two source canvases differ in size.
+  const artByKey=new Map();
+  const ready=Promise.all(Object.entries(pictures).map(async ([name,{id,src}])=>{
+    const im=new Image();im.src=src||originals[id];await im.decode();
+    const tmp=document.createElement('canvas');tmp.width=im.width;tmp.height=im.height;
+    const ctx=tmp.getContext('2d');ctx.drawImage(im,0,0);
+    const rgba=ctx.getImageData(0,0,im.width,im.height).data;
+    let l=im.width,r=0,u=im.height,b=0;
+    for(let y=0,i=3;y<im.height;y++)for(let x=0;x<im.width;x++,i+=4){
+      if(rgba[i]<70)continue;
+      l=Math.min(l,x);r=Math.max(r,x+1);u=Math.min(u,y);b=y+1
+    }
+    const tile={name,id,im,l,u,w:r-l,h:b-u};
+    artByKey.set(name,tile);artByKey.set(id,tile)
+  }));
+  function art(key,x,y,height,{angle=0,flip=false,alpha=1,marks={}}={}){
+    if(height<=0||alpha<=0)return;
+    const tile=artByKey.get(key);
+    if(!tile)throw Error('Add '+key+' to stageArt in web/timeline.json and resume');
+    const {im,name,id,l,u,w,h}=tile,z=height/h;
+    fade(alpha,()=>loc(x,y,angle,flip?-z:z,z,()=>{
+      p.c.drawImage(im,l,u,w,h,-w/2,-h,w,h);
+      p.tag?.('source/'+id,0,-h/2);
+      p.record?.(name,id,-w/2,-h,w,h);
+      for(const [label,[a,b]] of Object.entries(marks))p.tag?.(label,(a-.5)*w,(b-1)*h)
+    }))
+  }
+  return {turn,walk,step,sequence,point,reach,carry,action,planes,air,pass,art,ready}
 }

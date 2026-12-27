@@ -16,6 +16,26 @@ def save(path, obj):
     path.write_text(json.dumps(obj, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
 
 
+def data_uri(key):
+    data = (ASSETS/"hd"/"art"/(key+".webp")).read_bytes()
+    return "data:image/webp;base64," + base64.b64encode(data).decode("ascii")
+
+
+def pictures(selection):
+    if not selection:
+        return {}
+    catalog = json.loads((ASSETS/"hd"/"catalog.json").read_text(encoding="utf-8"))
+    names = {v:k for k,v in catalog.items()}
+    result = {}
+    for item in selection:
+        name = names.get(item, item)
+        if name not in catalog:
+            raise ValueError(f"stageArt 中的 {item} 不在 assets/hd/catalog.json 中")
+        key = catalog[name]
+        result[name] = dict(id=key, src=None if key in IDS else data_uri(key))
+    return result
+
+
 def create(folder, source, info, raw):
     web = folder/"web"
     kit = web/"kit"
@@ -28,14 +48,14 @@ def create(folder, source, info, raw):
     for name in ("expression", "motion", "kinetics"):
         shutil.copyfile(hd/(name+".js"), kit/(name+".js"))
     # Local file playback also works offline. No audio is copied into the skill.
-    art = {key: "data:image/webp;base64," +
-           base64.b64encode((hd/"art"/(key+".webp")).read_bytes()).decode("ascii") for key in IDS}
+    art = {key:data_uri(key) for key in IDS}
     (kit/"sprites.js").write_text("const originals="+json.dumps(art)+";\n", encoding="utf-8")
     (web/"spectrum.json").write_text(json.dumps(info.pop("spectrum"), separators=(",", ":")), encoding="utf-8")
     if raw is not None:
         save(folder/"asr.json", raw)
     save(folder/"source.json", {"file": str(source), "bytes": source.stat().st_size})
-    info.update(version="3.3", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
+    info.update(version="3.4", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
+                stageArt=[], expectedContacts=[],
                 caption={"base": "#fffef7", "progress": "#ff665e", "outline": "#2d1e35"})
     # A timed rehearsal, deliberately free of locations or narrative from previous songs.
     cues = info["cues"]
@@ -59,8 +79,15 @@ def sync(info, folder):
         shot.setdefault("size", "中景")
         shot.setdefault("hero", False)
         shot.setdefault("transition", "cut")
+    for hold in info.get("expectedContacts", []):
+        if not hold.get("label") or not 0 <= hold["start"] < hold["end"] <= info["duration"]:
+            raise ValueError("expectedContacts 需要检查标签 label 和歌曲内的起止秒 start、end")
+    extras = pictures(info.get("stageArt"))
     save(web/"timeline.json", info)
-    (web/"score.js").write_text("const score="+json.dumps(info, ensure_ascii=False)+";\n", encoding="utf-8")
+    js = "const score="+json.dumps(info, ensure_ascii=False)+";\n"
+    if extras:
+        js += "const stagePictures="+json.dumps(extras, ensure_ascii=False)+";\n"
+    (web/"score.js").write_text(js, encoding="utf-8")
     pending = [i+1 for i,s in enumerate(shots) if s["scene"] == "rehearse"]
     rows = [f'# {info["title"]} · {len(shots)} 镜 · {info["duration"]:.3f} 秒', ""]
     if pending:
@@ -68,14 +95,60 @@ def sync(info, folder):
         print(rows[-1])
     for i, s in enumerate(shots):
         rows.append(f'- {i+1}　{s["start"]:.3f}–{s["end"]:.3f}　{s["size"]}　{s["label"]}　{s["scene"]}')
+    if info.get("expectedContacts"):
+        rows.extend(["", "## 预期接触", ""])
+        for hold in info["expectedContacts"]:
+            rows.append(f'- {hold["start"]:.3f}–{hold["end"]:.3f}　{hold["label"]}')
     (folder/"review.md").write_text("\n".join(rows)+"\n", encoding="utf-8")
 
 
-def review(folder, trace, start, fps):
+def contact_sheets(video, folder, trace, coverage, fps):
+    """Inspect approach, grip and release in the encoded frames, following each camera."""
+    from hd_review import frame_strip, save_sheet
+
+    events = [row for row in coverage if row["expected"]]
+    for offset in range(0,len(events),5):
+        sheet = f"contacts-{offset//5+1:03}.jpg"
+        rows = []
+        for event in events[offset:offset+5]:
+            first = event["first"]
+            last = first+event["expected"]-1
+            if len(trace)<7:
+                frames = list(range(len(trace)))
+            else:
+                left = max(0,min(first-2,len(trace)-7))
+                right = min(len(trace)-1,max(last+2,left+6))
+                mid = max(left+3,min((first+last)//2,right-3))
+                frames = [left,left+1,left+2,mid,right-2,right-1,right]
+            label = event["label"]
+
+            def pair(n):
+                return next((c[1:3] for c in trace[n]["contacts"] if c[0]==label),())
+
+            # The prop can vanish before/after the grip. Follow the hand if
+            # still drawn. With no registered position, show the whole shot.
+            centers = []
+            for n in frames:
+                keys = pair(n) or pair(min(last,max(first,n)))
+                marks = trace[n]["marks"]
+                points = [marks[key] for key in keys if key in marks]
+                centers.append([sum(v)/len(v) for v in zip(*points)] if points else None)
+            crop = (320,180) if all(centers) else (960,540)
+            rows.append(frame_strip(video,fps,frames,[p or (480,270) for p in centers],crop,(256,144),7))
+            event.update(sheet=sheet,row=len(rows),frames=frames)
+        save_sheet(folder/sheet,rows)
+
+
+def review(folder, trace, start, fps, expected=(), *, video=None):
     """Compare actual, independently drawn marks in the same coordinate space."""
-    sources, holds, errors, feet = {}, {}, [], {}
+    sources, holds, errors, feet, risks = {}, {}, [], {}, {}
     for frame, row in enumerate(trace):
         marks = row["marks"]
+        for name in row.get("captionRisks",()):
+            spans = risks.setdefault(name,[])
+            if not spans or spans[-1]["last"]+1 < frame:
+                spans.append(dict(first=frame,at=round(start+frame/fps,4)))
+            spans[-1]["last"] = frame
         for name, point in marks.items():
             if name.startswith("source/"):
                 key = name[7:]
@@ -98,6 +171,27 @@ def review(folder, trace, start, fps):
             if gap is None or gap > limit:
                 errors.append(dict(frame=frame, time=round(start+frame/fps, 4), label=label,
                                    gap=None if gap is None else round(gap, 3), limit=limit))
+    # Use an independent plan. A contact omitted from drawing code otherwise
+    # cannot fail, even when both reference points disappear together.
+    coverage = []
+    for hold in expected:
+        label = hold["label"]
+        if hold["end"] <= start or hold["start"] >= start+len(trace)/fps:
+            continue
+        first = max(0, math.ceil((hold["start"]-start)*fps-1e-7))
+        end = min(len(trace), math.ceil((hold["end"]-start)*fps-1e-7))
+        absent = [i for i in range(first,end) if not any(c[0]==label for c in trace[i]["contacts"])]
+        coverage.append(dict(label=label, first=first, expected=end-first, unregistered=len(absent)))
+        if absent or first == end:
+            i = absent[0] if absent else first
+            errors.append(dict(label=label,frame=i,time=round(start+i/fps,4),unregistered=len(absent),
+                               reason="预期接触没有登记" if absent else "接触区间没有采样帧"))
+    if video and coverage:
+        contact_sheets(video,folder,trace,coverage,fps)
     save(folder/"performance.json", dict(stage=[960,540], frames=len(trace), songStart=start, fps=fps,
-         sourceFrames=sources, contacts=holds, feet=feet, review=errors))
-    print(f"角色原图 {len(sources)} 张，接触检查 {len(holds)} 组，需复看 {len(errors)} 处。见 performance.json")
+         sourceFrames=sources, contacts=holds, feet=feet, coverage=coverage, captionRisks=risks, review=errors))
+    if risks:
+        print("字幕区域可能遮挡动作，请对照 captionRisks 复看", "、".join(risks))
+    if not expected:
+        print("未填写 expectedContacts，仅检查绘制时登记的接触。")
+    print(f"角色原图 {len(sources)} 张，接触检查 {len(holds)} 组，接触需复看 {len(errors)} 处。见 performance.json")

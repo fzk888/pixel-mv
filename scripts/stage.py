@@ -4,6 +4,8 @@ import json
 import math
 from pathlib import Path
 import shutil
+import design
+import prop_library
 from verification import opening_notes
 
 ASSETS = Path(__file__).resolve().parents[1]/"assets"
@@ -47,7 +49,7 @@ def create(folder, source, info, raw):
     for name in ("ink", "cast", "portrait", "reel", "blocking"):
         shutil.copyfile(ASSETS/"stage"/(name+".js"), kit/(name+".js"))
     hd = ASSETS/"hd"
-    for name in ("expression", "motion", "kinetics"):
+    for name in ("expression", "motion", "kinetics", "parts"):
         shutil.copyfile(hd/(name+".js"), kit/(name+".js"))
     # Local file playback also works offline. No audio is copied into the skill.
     art = {key:data_uri(key) for key in IDS}
@@ -56,7 +58,7 @@ def create(folder, source, info, raw):
     if raw is not None:
         save(folder/"asr.json", raw)
     save(folder/"source.json", {"file": str(source), "bytes": source.stat().st_size})
-    info.update(version="3.5", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
+    info.update(version="3.6", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
                 stageArt=[], expectedContacts=[],
                 caption={"layout": "phrases", "base": "#fff9ee", "progress": "#ff796d", "outline": "#2d1e35"})
     # A timed rehearsal, deliberately free of locations or narrative from previous songs.
@@ -85,15 +87,21 @@ def sync(info, folder):
         if not hold.get("label") or not 0 <= hold["start"] < hold["end"] <= info["duration"]:
             raise ValueError("expectedContacts 需要检查标签 label 和歌曲内的起止秒 start、end")
     extras = pictures(info.get("stageArt"))
+    models = {}
+    if (web/"kit/parts.js").is_file() and (folder/"props.json").is_file():
+        models = prop_library.read(folder/"props.json")["props"]
+        prop_library.validate(models)
     save(web/"timeline.json", info)
     js = "const score="+json.dumps(info, ensure_ascii=False)+";\n"
     if extras:
         js += "const stagePictures="+json.dumps(extras, ensure_ascii=False)+";\n"
+    if models:
+        js += "const stageModels="+json.dumps(models, ensure_ascii=False)+";\n"
     (web/"score.js").write_text(js, encoding="utf-8")
     pending = [i+1 for i,s in enumerate(shots) if s["scene"] == "rehearse"]
     rows = [f'# {info["title"]} · {len(shots)} 镜 · {info["duration"]:.3f} 秒', ""]
     rows.extend(opening_notes(info))
-    rows.append("")
+    rows+=design.summary(info,models)+["","## 镜头表",""]
     if pending:
         rows.append(f"试镜占位 {len(pending)} 镜。用 web/story.js 编排本曲动作，在 web/timeline.json 更换 scene。")
         print(rows[-1])
@@ -145,15 +153,31 @@ def contact_sheets(video, folder, trace, coverage, fps):
 
 def review(folder, trace, start, fps, expected=(), *, video=None):
     """Compare actual, independently drawn marks in the same coordinate space."""
-    sources, holds, errors, feet, risks = {}, {}, [], {}, {}
+    sources, holds, errors, feet, risks, props = {}, {}, [], {}, {}, {}
+    cast,reach,ongoing,longest={},{},{},{}
     for frame, row in enumerate(trace):
         marks = row["marks"]
+        # Do not join two appearances across a cutaway or an off-screen beat.
+        visible=set(map(tuple,row.get("cast",())))
+        ongoing={key:ongoing.get(key,frame) for key in visible}
+        for (name,pose),first in ongoing.items():
+            counts=cast.setdefault(name,{})
+            counts[pose]=counts.get(pose,0)+1
+            if pose and (name not in longest or frame-first+1>longest[name]["frames"]):
+                longest[name]=dict(tag=pose,first=first,last=frame,frames=frame-first+1,
+                                   at=round(start+first/fps,4))
+        for hand,length in row.get("armSpans",{}).items():
+            if hand not in reach or length>reach[hand]["span"]:
+                reach[hand]=dict(span=length,frame=frame,at=round(start+frame/fps,4))
         for name in row.get("captionRisks",()):
             spans = risks.setdefault(name,[])
             if not spans or spans[-1]["last"]+1 < frame:
                 spans.append(dict(first=frame,at=round(start+frame/fps,4)))
             spans[-1]["last"] = frame
         for name, point in marks.items():
+            if name.startswith("prop/"):
+                key=name[5:]
+                props[key]=props.get(key,0)+1
             if name.startswith("source/"):
                 key = name[7:]
                 sources[key] = sources.get(key, 0)+1
@@ -193,7 +217,8 @@ def review(folder, trace, start, fps, expected=(), *, video=None):
     if video and coverage:
         contact_sheets(video,folder,trace,coverage,fps)
     save(folder/"performance.json", dict(stage=[960,540], frames=len(trace), songStart=start, fps=fps,
-         sourceFrames=sources, contacts=holds, feet=feet, coverage=coverage, captionRisks=risks, review=errors))
+         sourceFrames=sources, propFrames=props, castFrames=cast, longestPose=longest, longestReach=reach,
+         contacts=holds, feet=feet, coverage=coverage, captionRisks=risks, review=errors))
     if risks:
         print("字幕区域可能遮挡动作，请对照 captionRisks 复看", "、".join(risks))
     if not expected:

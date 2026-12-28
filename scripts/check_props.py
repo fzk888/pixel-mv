@@ -59,6 +59,8 @@ def main():
         lines.extend(["","## 连帧",""])
         for model in models:
             lines.append(f"- [{model}](grip-{model}.jpg)")
+            if props[model].get("parts"):
+                lines.append(f"  - [部件动画](parts-{model}.jpg) · 固定握点，按部件关键帧与中间帧抽看，最多 24 格")
         (result/"review.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
         result.rename(root)
     print(root/"review.md")

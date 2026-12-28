@@ -1,4 +1,6 @@
-# 3.5 · 高清表演与歌词复核
+# 3.6 · 高清表演与歌词复核
+
+先按[本曲八项设计](creation.md)对齐唱词。缺少动作、人物或场景时按需补画，现有编排用 [acting.md](acting.md) 控制。动态部件、运动时钟与道具跨曲复用见[动态道具](creation.md#parts)。
 
 先记下参考片里的人物占高、光源、视线与动作顺序。每句确定谁在做什么、对方何时回应、什么变化引出下一镜。按这首歌重做场景，复用角色和画笔。
 
@@ -151,7 +153,7 @@ customPoses.glance = ({g, art}, item, t, mark) => {
 <a id="phrases"></a>
 ## 快句稳，重音再动
 
-3.5 新建的高清和逐镜自绘工程共用 `caption.layout = "phrases"`。默认平稳逐字变色。先听人声决定哪些词值得强调，再在对应的 `web/timeline.json` 的 `cues` 条目里添加可选字段。带时间的 JSON 歌词也可直接使用。所有索引从 1 起，按字计算，空格与标点占位置。
+3.5 起新建的高清和逐镜自绘工程共用 `caption.layout = "phrases"`。默认平稳逐字变色。先听人声决定哪些词值得强调，再在对应的 `web/timeline.json` 的 `cues` 条目里添加可选字段。带时间的 JSON 歌词也可直接使用。所有索引从 1 起，按字计算，空格与标点占位置。
 
 ```json
 {
@@ -175,8 +177,8 @@ customPoses.glance = ({g, art}, item, t, mark) => {
 ## 检查整片
 
 ```powershell
-python scripts/mv.py --project ../mv-work/demo --resume --plan-only
-python scripts/mv.py --project ../mv-work/demo --resume --out ../mv-work/demo/full.mp4
+python scripts/mv.py --project ../mv-work/demo --resume --final --plan-only
+python scripts/mv.py --project ../mv-work/demo --resume --final --out ../mv-work/demo/full.mp4
 python scripts/check_lyrics.py --project ../mv-work/demo --text ../mv-work/核对稿.txt --video ../mv-work/demo/full.mp4
 ```
 

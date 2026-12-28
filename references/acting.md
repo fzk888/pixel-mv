@@ -97,6 +97,8 @@ python scripts/mv.py --project ../mv-work/take2 --resume --out ../mv-work/test.m
 
 本曲独有的小物件可在同一分镜的 `props` 定义一次。用独立英文标识，不覆盖内置道具。下面的徽章可替换成其他造型。
 
+3.6 起可让不同部件各有轴心、关键帧和显隐时机，画完还可把单件模型用于逐镜自绘。详见[部件动画、实测和复用](creation.md#parts)。
+
 ```json
 {
   "props": {
@@ -115,7 +117,7 @@ python scripts/mv.py --project ../mv-work/take2 --resume --out ../mv-work/test.m
 
 - `paths` 从后往前排列，每条用 SVG 路径、填色、可选描边与线宽。原点设在物件中心附近，向右、向下为正。`scale` 是持物比例，`grip` 是握点，细柄或流苏加 `bottom` 标最低点纵坐标。`span` 为双手各自相对握点的承托距离。`grasp` 选掌托 `palm`、指捏 `pinch` 或细柄 `stem`。长柄给双方留下上下握持的空间。
 - `label` 和可选 `aliases` 用作本曲的物件词表。按字面匹配，长名称优先，两个模型不能共用同一简称。避免过短的称呼抢走无关词。识别错时直接填 `prop`。
-- `physics` 选 `solid bounce glide flutter rise`。物件抛出、漏接、落地后的表现随类型改变。文字、徽记和不对称图案默认保持朝向。需要沿飞行方向掉头才使用 `directional:true`。开合、变形、特殊透视需在工程里另外画。
+- `physics` 选 `solid bounce glide flutter rise`。物件抛出、漏接、落地后的表现随类型改变。文字、徽记和不对称图案默认保持朝向。需要沿飞行方向掉头才使用 `directional:true`。开合可用部件关键帧，受力变形、特殊透视需在工程里另外画。
 - 用 `python scripts/gallery.py ../mv-work/试物件.html --style studio --direction ../mv-work/direction.json` 离线排练。只带入该文件的自绘模型。保存时把选中模型一起写进单句分镜，按原句序合并回本曲，保留其余设置。
 
 ### 先检查一件新道具

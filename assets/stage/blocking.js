@@ -1,5 +1,5 @@
 // All spatial helpers operate before the camera, with the stage in 960 × 540 units.
-function blocking(p,cast,pictures={}){
+function blocking(p,cast,pictures={},models={}){
   const {group,loc,sm,lin,lerp,rnd,fade,jump,sin,cos,pi,tau}=p;
   // Change angle with a shoulder dip. No interpolation of eye or jaw geometry.
   function turn(o,k,reverse=false){
@@ -71,6 +71,19 @@ function blocking(p,cast,pictures={}){
   function reach(o,hand,target,t,weight=1){
     const a=cast.pose(o,t),h=a[hand],u=p.sat(weight),[x,y]=a.local(target);
     return {...o,[hand]:[lerp(h[0],x,u),lerp(h[1],y,u),...h.slice(2)]}
+  }
+  // Match carry's contact coordinates to the model's unanimated grip.
+  function prop(name,x,y,{s=1,angle=0,at=0,id=name}={}){
+    const model=models[name];
+    if(!model?.paths)throw Error('Add '+name+' to project props.json and resume');
+    return {id,x,y,s,angle,draw(p,t){
+      p.isolate(()=>{
+        const [gx,gy]=model.grip;
+        p.c.translate(-gx,-gy);
+        drawMVProp(p.c,model,t-at);
+        p.tag?.('prop/'+name,gx,gy)
+      })
+    }}
   }
   // One or more contacts, including a shared grip while transferring ownership.
   // First solve each hand. Then draw the object and its contact marks independently.
@@ -158,5 +171,5 @@ function blocking(p,cast,pictures={}){
       for(const [label,[a,b]] of Object.entries(marks))p.tag?.(label,(a-.5)*w,(b-1)*h)
     }))
   }
-  return {turn,walk,step,sequence,point,reach,carry,action,planes,air,pass,art,ready}
+  return {turn,walk,step,sequence,point,reach,carry,prop,action,planes,air,pass,art,ready}
 }

@@ -3,7 +3,7 @@
 <style>html{background:#201c2c;color-scheme:dark}body{margin:0;display:grid;place-content:center;min-height:100vh}main{width:min(100vw,calc((100vh - 70px)*16/9))}canvas{display:block;width:100%;cursor:pointer}audio{display:block;width:100%;margin:8px auto}</style></head>
 <body><main><canvas id="video" aria-label="播放或暂停"></canvas><audio controls preload="metadata"></audio></main>
 <script src="kit/ink.js"></script><script src="kit/cast.js"></script><script src="kit/motion.js"></script>
-<script src="kit/expression.js"></script><script src="kit/kinetics.js"></script>
+<script src="kit/expression.js"></script><script src="kit/kinetics.js"></script><script src="kit/parts.js"></script>
 <script src="kit/sprites.js"></script><script src="kit/portrait.js"></script>
 <script src="kit/blocking.js"></script><script src="kit/pixel-mv.js"></script><script src="kit/reel.js"></script>
 <script src="score.js"></script>
@@ -15,7 +15,8 @@ if(!new URLSearchParams(location.search).has('export')){
   player.src=location.protocol==='file:'?score.track||'':(score.track||'/track');
 }
 function film(p,cast){
- const stage=blocking(p,cast,typeof stagePictures==='undefined'?{}:stagePictures);
+ const stage=blocking(p,cast,typeof stagePictures==='undefined'?{}:stagePictures,
+     typeof stageModels==='undefined'?{}:stageModels);
  const story=compose(p,cast,stage,score);
  const shots=score.shots.map(s=>{
    const draw=story.scenes[s.scene];

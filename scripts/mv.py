@@ -1,4 +1,4 @@
-"""Pixel MV 3.5: build an editable project, preview, export and inspect it."""
+"""Pixel MV 3.6: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -14,6 +14,8 @@ import threading
 import webbrowser
 
 from director import plan
+import acting
+import design
 import hd
 import stage
 import y2k
@@ -91,7 +93,7 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     for name in ["pixel-mv.js", "custom.js", "stage.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
-    info.update(version="3.5", style=style, castPack=cast if legacy else "hd")
+    info.update(version="3.6", style=style, castPack=cast if legacy else "hd")
     if legacy:
         if any(k in cue for cue in info["cues"] for k in PHRASE_KEYS):
             print("原版像素沿用固定字幕。新工程保留字时，省略词组间距、轻抬和淡出。")
@@ -202,7 +204,7 @@ def validate_cues(info):
         previous = b
         if any(k in cue for k in PHRASE_KEYS):
             if info.get("caption", {}).get("layout") != "phrases":
-                raise ValueError(f"第 {i} 句的动效需要使用 3.5 新建的高清或逐镜自绘工程")
+                raise ValueError(f"第 {i} 句的动效需要使用 3.5 起新建的高清或逐镜自绘工程")
             validate_phrasing(cue, i)
         spans = cue.get("times", cue.get("estimatedWordTimes"))
         if spans is None:
@@ -276,6 +278,11 @@ def inspect(info, folder, fps=30):
     if use_hd:
         stage=folder/"web/hd"
         rigs=json.loads((stage/"rigs.json").read_text(encoding="utf-8"))
+        for name,model in rigs["props"].items():
+            if "parts" in model:
+                if not (stage/"parts.js").is_file():
+                    raise ValueError(f"{name} 使用动态部件，请在用 3.6 新建的工程中载入")
+                acting.check_model(name,model)
         catalog=json.loads((stage/"catalog.json").read_text(encoding="utf-8"))
         seen=set()
         issues.extend(hd.review_direction(info))
@@ -375,7 +382,8 @@ def inspect(info, folder, fps=30):
             if changes:
                 action+=" · "+"、".join(label for _,label in sorted(changes))
         table.append(f'|{s["start"]:.2f}–{s["end"]:.2f}|{s.get("pace","—")}|{line}|{word}|{action}|{s["bg"]}|{s["size"]}|{s["move"]}|{s["transition"]}|')
-    rows += ["- "+m for m in issues]+table
+    art=design.summary(info,rigs["props"],rigs["motions"]) if use_hd else design.summary(info,{})
+    rows += ["- "+m for m in issues]+art+table
     (folder/"review.md").write_text("\n".join(rows)+"\n", encoding="utf-8")
     print("\n".join(rows[2:rows.index("## 待看与待听")-1]), flush=True)
     print("Review:", folder/"review.md", flush=True)
@@ -460,6 +468,7 @@ def audit_video(output, review, info, start, end, fps, source, copy):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--project", required=True, type=Path)
+    p.add_argument("--final", action="store_true",help="Check unresolved shot flags before a full delivery export")
     p.add_argument("--audio", type=Path)
     p.add_argument("--title")
     p.add_argument("--direction", type=Path, help="Per-lyric acting and prop design JSON for a new HD project")
@@ -495,6 +504,8 @@ def main():
     p.add_argument("--width", type=int, choices=[480,960,1280,1920], default=1920)
     p.add_argument("--fps", type=int, default=30)
     args = p.parse_args()
+    if args.final and (args.cover or args.framing or args.preview or args.start or args.to is not None):
+        p.error("--final 用于全片检查或完整导出，局部预览和封面请省略")
     if args.fps <= 0 or (args.bpm is not None and not 20 <= args.bpm <= 300):
         p.error("Use positive fps and a tempo between 20 and 300 BPM")
     if args.offset is not None and (not args.bpm or not np.isfinite(args.offset)):
@@ -565,6 +576,8 @@ def main():
         stage.sync(info, folder)
     else:
         inspect(info, folder, args.fps)
+    if args.final and (pending:=design.pending(info["shots"])):
+        p.error(f"镜头 {pending} 仍有试镜或待设计标记。先看 review.md，完成编排和复验后再交付。试排、导出草稿可省略 --final")
     if args.plan_only:
         return
     class Handler(SimpleHTTPRequestHandler):
@@ -631,6 +644,9 @@ def main():
     elif trace is not None:
         from hd_review import review_performance
         review_performance(output,review,info,trace,args.start,args.fps,folder)
+    if args.final:
+        import motion_review
+        save(review/"motion.json",motion_review.delivery(output,web/"timeline.json",review))
 
 
 if __name__ == "__main__":

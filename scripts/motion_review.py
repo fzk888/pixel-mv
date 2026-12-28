@@ -10,7 +10,7 @@ import numpy as np
 try:
     import cv2 as cv
 except ImportError:
-    raise SystemExit("镜内动态分析需要 OpenCV，请在当前工作区运行 python -m pip install opencv-python-headless")
+    cv = None
 
 
 def displacement(a, b):
@@ -58,6 +58,8 @@ def samples(video, step, cuts):
 
 
 def analyse(videos, timelines):
+    if cv is None:
+        raise ValueError("镜内动态分析需要 OpenCV，请在当前工作区运行 python -m pip install opencv-python-headless")
     cv.setNumThreads(2)
     scores = [json.loads(path.read_text(encoding='utf-8-sig')) for path in timelines]
     formats = set()
@@ -96,3 +98,34 @@ def analyse(videos, timelines):
     focus = [s['shot'] for s in ranked[:5]]
     return dict(fps=fps,step=step,frames=frames,**summary(shared),shots=shots,focus=focus,
                 observations=[dict(frame=n,tracks=[r[n] for r in tracks]) for n in shared])
+
+
+def delivery(video, timeline, folder):
+    """Find one contiguous passage to watch. A cut never counts as local motion."""
+    if cv is None:
+        print("缺少可选 OpenCV，跳过局部运动对照，请手动连看变化最少的三镜。")
+        return {"status":"no-opencv"}
+    from hd_review import frame_strip, save_sheet
+    report=analyse([video],[timeline])
+    del report["observations"]
+    shots=report["shots"]
+    count=min(len(shots),3)
+    windows=(shots[j:j+count] for j in range(len(shots)-count+1))
+    valid=(group for group in windows if all(s["samples"]>=2 for s in group))
+    group=min(valid,key=lambda g:sum(s["medianMoving"][0] for s in g),default=None)
+    report["underSampled"]=[s["shot"] for s in shots if s["samples"]<2]
+    if not group:
+        print("连续镜头的同镜跟踪样本不足，请原速复看短镜和运动较少处。")
+        return {**report,"status":"insufficient"}
+    fps=report["fps"]
+    rows=[]
+    for s in group:
+        a=math.ceil(s["start"]*fps-1e-7)
+        b=min(report["frames"],math.ceil(s["end"]*fps-1e-7))
+        frames=sorted({a+(b-a)*(2*i+1)//8 for i in range(4)})
+        s["stripFrames"]=frames
+        rows.append(frame_strip(video,fps,frames,[(480,225)]*len(frames),(960,450),(320,150),4))
+    save_sheet(folder/"passage.jpg",rows)
+    print(f'局部变化较少的连续镜头 {group[0]["start"]:.2f}–{group[-1]["end"]:.2f}s · passage.jpg，请原速复看主体与回应。')
+    report.update(status="sampled",passage=[s["shot"] for s in group])
+    return report

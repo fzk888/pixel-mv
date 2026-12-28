@@ -262,7 +262,7 @@ window.HDProps=function(g,A,t,name,turn=0,context={}){
  const models={plane,pinwheel,boat,bubble,lantern,sprout,camera,record,mug,umbrella,key,flower,ball,
   star:twinkle,leaf,book,phone,letter,gift,photo,ring,balloon,shell,cassette,apple,heart}
  if(Object.hasOwn(models,name))return models[name]()
- const paths=PixelHD.rigs.props[name]?.paths
- if(!paths)throw Error('未知道具 '+name)
- for(const [path,fill,stroke,width] of paths)P(path,fill,stroke,width)
+ const model=PixelHD.rigs.props[name]
+ if(!model?.paths)throw Error('未知道具 '+name)
+ drawMVProp(g,model,context.elapsed??t)
 }

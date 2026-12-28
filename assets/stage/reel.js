@@ -24,11 +24,12 @@ function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',o
   }
   p.record=record;
   if(originals)p.portraits=bindCast(p,originals);
-  const marks={},contacts=[],zones=new Map(),captionRisks=[];
+  const marks={},contacts=[],zones=new Map(),captionRisks=[],armSpans={};
   // The QA player reads the actual draw transforms, not the story's target values.
   if(q.has('measure')||q.has('export')){
     p.avoidCaption=(name,x,y,w,h)=>{if(!p.outline)zones.set(name,bounds(x,y,w,h))};
     p.contact=(label,a,b,limit=1)=>{if(!p.outline)contacts.push([label,a,b,limit])};
+    p.armSpan=(id,length)=>{if(!p.outline)armSpans[id]=Math.max(armSpans[id]||0,length)};
     p.tag=(name,x=0,y=0,local=null)=>{
       if(p.outline)return;
       const pos=c.getTransform().transformPoint(new DOMPoint(x,y));
@@ -104,6 +105,7 @@ function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',o
     rect(0,0,960,540,'#fff0db');
     const i=shots.findLastIndex(s=>s.start<=t),s=shots[i];
     for(const id in marks)delete marks[id];contacts.length=0;
+    for(const id in armSpans)delete armSpans[id];
     zones.clear();captionRisks.length=0;
     traces=[];isolate(()=>s.draw(t,t-s.start,(t-s.start)/(s.end-s.start),s));
     for(let b of bridges)if(t>=b[0]&&t<b[1])isolate(()=>b[2]((t-b[0])/(b[1]-b[0]),t));
@@ -138,5 +140,9 @@ function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',o
       })
     }
   }
-  return {ready,render,duration,shots,cover,marks,get trace(){return traces},get audit(){return {marks,contacts,captionRisks}}}
+  return {ready,render,duration,shots,cover,marks,get trace(){return traces},get audit(){
+    const cast=traces.filter(({name,bounds:[l,t,r,b]})=>name!=='object'&&r>0&&b>0&&l<960&&t<540)
+      .map(({name,model})=>[name,model||'']);
+    return {marks,contacts,captionRisks,cast,armSpans}
+  }}
 }

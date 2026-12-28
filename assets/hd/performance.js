@@ -333,7 +333,7 @@ window.HDPerformance = function(g, art, images, layer, T, mark, stage, age=T) {
   const y=-86+5*sin(4*T)
   at(0,y,1,()=>{
    mark('prop',0,0)
-   HDProps(g,art,T,layer.prop)
+   HDProps(g,art,T,layer.prop,0,{elapsed:(age??T)-(layer.propAt??0)})
   },layer.prop==='lantern'?sin(4*T)*8:0)
  }
  function wave(){

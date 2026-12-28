@@ -7,9 +7,10 @@ from pathlib import Path
 import re
 
 import acting
+import design
 
 
-SCRIPTS = ("scenes", "motion", "together", "expression", "props", "kinetics", "interact", "performance", "weather", "district", "world", "player")
+SCRIPTS = ("scenes", "motion", "together", "expression", "parts", "props", "kinetics", "interact", "performance", "weather", "district", "world", "player")
 ASSETS = Path(__file__).resolve().parents[1]/"assets"/"hd"
 RIGS = json.loads((ASSETS/"rigs.json").read_text(encoding="utf-8"))
 
@@ -517,6 +518,9 @@ def connect_flights(shots,groups,locked):
         # waiting when the object is thrown. The throwing hand is still in
         # the scene after the camera changes sides.
         receiver["hit"]=round(seam+receiver["hit"],6)
+        # A cue relative to the catch must move onto the shared flight clock.
+        if "propAt" in receiver:
+            sender.setdefault("propAt",round(seam+receiver.pop("propAt"),6))
         for track in ("face","gaze"):
             for key in receiver[track][1:]:
                 key[0]=round(key[0]+seam,6)
@@ -566,7 +570,7 @@ def connect_flights(shots,groups,locked):
 
 
 def keep_direction(shots,models):
-    """A caught object keeps pointing the same way in the next person's hands."""
+    """An object still in someone's hands keeps its orientation and progress."""
     prior,location,held=None,None,{}
     for shot in shots:
         hd=shot["hd"]
@@ -576,21 +580,38 @@ def keep_direction(shots,models):
         scene=hd["stage"]["place"]
         previous=held if scene==location else {}
         location,held=scene,{}
+        flight_at=None
         for layer in hd["layers"]:
             act,prop=layer.get("act"),layer.get("prop")
-            if act not in acting.CONTACT or not models[prop].get("directional"):
+            if act not in acting.CONTACT:
+                continue
+            model=models[prop]
+            if not (model.get("directional") or model.get("parts")):
                 continue
             actor=layer["role"]
             opposite="girl" if actor=="boy" else "boy"
+            start=prior+layer.get("at",0)
+            carried=previous.get((actor,prop))
+            if (model.get("parts") and carried and act not in {"catch","miss","pickup"}
+                    and "propAt" not in layer):
+                layer["propAt"]=round(carried[1]-start,6)
+            # connect_flights orders the throw before the catch. Pass on
+            # the actual clock, including one inherited from an earlier grip.
+            if layer.get("flight"):
+                if act=="release":
+                    flight_at=layer.get("propAt")
+                elif flight_at is not None:
+                    layer["propAt"]=flight_at
             # An incoming prop points from the thrower toward the receiver.
             direction=1 if actor=="boy" else -1
             if act in {"catch","miss"}:
                 direction=-direction
-            elif act not in {"release","pickup"}:
-                direction=previous.get((actor,prop),direction)
-            layer["propFacing"]=direction
+            elif carried and act not in {"release","pickup"}:
+                direction=carried[0]
+            if model.get("directional"):
+                layer["propFacing"]=direction
             if act not in {"miss","release","drop"}:
-                held[opposite if act=="give" else actor,prop]=direction
+                held[opposite if act=="give" else actor,prop]=(direction,start+layer.get("propAt",0))
 
 
 def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic", locked=False, environment=False):
@@ -697,6 +718,8 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
                     size="全景"
             elif act in ("object","face"):
                 size="特写"
+            if not view:
+                wide_size=size
             z=SIZES[size]
             if environment and size!="特写":
                 z=round(z*.76,4)
@@ -733,6 +756,10 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
                         animate_pose(layer,event,start,span,hit,partner)
                         if act=="power" and re.search("充电",line) and "mood" not in event:
                             layer["face"][-1][1]="安心"
+            if "propAt" in event:
+                # Both camera angles query the same prop clock in song seconds.
+                layer=next(v for v in layers if v.get("prop")==event["prop"])
+                layer["propAt"]=round(cue["start"]+event["propAt"]-start-layer.get("at",0),6)
             if "companion" in event:
                 part=event["companion"]
                 if "when" in part and not start<=part["when"]<end:
@@ -777,12 +804,18 @@ def plan(song, cues, title, mode="auto", bpm=None, offset=0, *, style="classic",
                 if view:
                     hd["layers"]=shots[first]["hd"]["layers"]
                     focus=shots[first]["focus"]
-                    size=shots[first]["size"]
+                    # A prop insert may precede the first wide view.
+                    size=wide_size
                 angle,camera=acting.angle(hd["layers"],view,stop-first,t-start,ends[i]-start,event,take,
                                           shots[-1]["hd"].get("view") if view else None)
-                hd["view"]=angle
-                if angle=="medium" and len(hd["layers"])>1:
+                # A close-up can hide the supporting actor's only reaction.
+                # Respect authored views; flag those for inspection instead.
+                if ("views" not in event and angle in ("prop","face","partner")
+                        and any(t<=at<ends[i] for _,at in design.reactions(hd["layers"],start))):
+                    angle,camera="medium",framed_camera(hd["layers"],1.65)
+                elif angle=="medium" and len(hd["layers"])>1:
                     camera=framed_camera(hd["layers"],camera[2])
+                hd["view"]=angle
                 if camera:
                     hd["camera"]=camera
                     size="近景" if angle=="medium" else "特写"
@@ -931,6 +964,9 @@ def inspect_shot(shot, rigs, catalog, folder, seen):
             raise ValueError(f"{where} poseBounds 和 grip 只用于自绘 pose")
         if name in ("object","handle","exchange") and item.get("prop") not in rigs.get("props",[]):
             raise ValueError(f"{where} 未知道具，请对照 rigs.json 的 props")
+        if "propAt" in item and (type(item["propAt"]) not in (int,float) or not math.isfinite(item["propAt"])
+                                 or not rigs["props"].get(item.get("prop"),{}).get("parts")):
+            raise ValueError(f"{where} propAt 需要带 parts 的道具和相对图层起点的秒数")
         if name=="catch" and item.get("prop","plane") not in ("plane","bubble"):
             raise ValueError(f"{where} 接住动作支持 plane 或 bubble")
         if name in ("handle","exchange"):

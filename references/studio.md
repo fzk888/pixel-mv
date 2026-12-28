@@ -1,4 +1,4 @@
-# Pixel MV 3.5 运行手册
+# Pixel MV 3.6 运行手册
 
 [高清图鉴、跨镜动作、紧凑字时和字幕复核](hd.md)适用于五种画风。新工程默认高清，可明确写 `--hd`。需要保留定稿头部、为整曲自绘身体与环境时，可用 [逐镜自绘](stage.md) 的 `--stage` 入口。要用原版像素人物与下文的专用场面，加 `--legacy`。已有工程继续使用原网页，换版时另建工程并迁移手排内容。
 
@@ -143,8 +143,11 @@ customActions.post = ({g, u, sprite, glow, box}) => {
 ```powershell
 & $py $mv --project ./studio/song --resume --from 40 --to 57 --out ./studio/pilot.mp4
 & $py $mv --project ./studio/song --resume --width 480 --fps 6 --out ./studio/overview.mp4
-& $py $mv --project ./studio/song --resume --out ./studio/final.mp4
+& $py $mv --project ./studio/song --resume --final --plan-only
+& $py $mv --project ./studio/song --resume --final --out ./studio/final.mp4
 ```
+
+新歌先按[八项设计](creation.md)检查素材缺口。交付前用 `--final` 核实显式占位并[复看实片](creation.md#final)。普通预览不加这个参数。
 
 含卡点的短片每 0.2 秒、长片每 0.5 秒抽样，叙事段分别为 0.5 秒和 3 秒。核查 .review 内的时间索引、总览、首段近静音候选、hero 图片和 audit.json。含快镜的导出逐帧比较去字幕区域灰度差，weakCutSeconds 标记硬切前后画面差异过小的时间，lowMotionSeconds 标记镜内低运动。纯叙事按 5 Hz 筛查，忽略镜头前 0.35 秒。粒子会造成假变化，暗场也可能被标记，需回看。输出时长与指定区间偏差超过一帧加 50 毫秒会报错。部分预览的 audit.json 使用全曲秒数，index.json 使用片内秒数。
 

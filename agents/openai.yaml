@@ -1,4 +1,4 @@
 interface:
-  display_name: "像素歌词 MV 3.5"
-  short_description: "按歌词编排连续表演和重音字幕，检查开场承接、动作接触、实片变色与封面"
-  default_prompt: "用 $pixel-mv 把这首歌做成高清像素 MV。根据歌词设计开场和连续动作，重点词轻抬，逐字跟唱。复核整支成片后只交付最终版。"
+  display_name: "像素歌词 MV 3.6"
+  short_description: "按歌词设计多样画面，补齐角色、动作和动态道具，复核连续表演、字幕和成片"
+  default_prompt: "用 $pixel-mv 把这首歌做成一支像素 MV。按词意设计丰富的镜头和连续互动，缺的动作、道具和场景主动补画。逐字跟唱，完整复看后只交付最终版。"

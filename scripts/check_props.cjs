@@ -47,7 +47,30 @@ function sample({id, fps, index}) {
       }
     }
   }
-  return {shots,trace,image:board.toDataURL('image/jpeg',.94).split(',')[1]};
+  const image=board.toDataURL('image/jpeg',.94).split(',')[1];
+  const model=HDData.rigs.props[id];
+  if(!Object.keys(model.parts||{}).length)return {shots,trace,image};
+  // Keep the body fixed so a spinning needle cannot hide behind a moving hand.
+  const timesToSee=new Set([0]);
+  for(const {keys} of Object.values(model.parts)){
+    for(let i=1;i<keys.length;i++){
+      timesToSee.add((keys[i-1][0]+keys[i][0])/2);
+      timesToSee.add(keys[i][0])
+    }
+  }
+  const seq=[...new Set([...timesToSee].map(t=>Math.round(t*1000)/1000))].sort((a,b)=>a-b);
+  const count=Math.min(seq.length,24), cols=Math.min(count,6);
+  board.width=cols*180;board.height=Math.ceil(count/cols)*190;
+  b.fillStyle='#173743';b.fillRect(0,0,board.width,board.height);
+  b.lineJoin=b.lineCap='round';
+  for(let i=0;i<count;i++){
+    const t=seq[Math.round(i*(seq.length-1)/Math.max(count-1,1))],x=(i%cols)*180,y=Math.floor(i/cols)*190;
+    b.fillStyle='#daeae6';b.fillRect(x+2,y+2,176,154);
+    b.save();b.beginPath();b.rect(x+2,y+2,176,154);b.clip();b.translate(x+90,y+82);
+    drawMVProp(b,model,t);
+    b.restore();text(t.toFixed(3)+' s',x+90,y+172,15)
+  }
+  return {shots,trace,image,parts:board.toDataURL('image/jpeg',.96).split(',')[1]};
 }
 
 async function run(){
@@ -61,9 +84,10 @@ async function run(){
     await page.goto(pathToFileURL(pageFile).href+'?export=1#studio');
     await page.evaluate(()=>window.mv.ready);
     for(const [index,id] of models.entries()){
-      const {shots,trace,image}=await page.evaluate(sample,{id,index,fps});
+      const {shots,trace,image,parts}=await page.evaluate(sample,{id,index,fps});
       if(failure)throw failure;
       fs.writeFileSync(path.join(dir,'grip-'+id+'.jpg'),Buffer.from(image,'base64'),{flag:'wx'});
+      if(parts)fs.writeFileSync(path.join(dir,'parts-'+id+'.jpg'),Buffer.from(parts,'base64'),{flag:'wx'});
       fs.writeFileSync(path.join(path.dirname(request),index+'.json'),JSON.stringify({shots,trace}),{flag:'wx'});
     }
   }finally{await browser.close()}

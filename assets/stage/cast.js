@@ -227,6 +227,7 @@ function ensemble(p) {
   function arm(o,col,k,root,dest,joint,hand=true) {
     const [a,b,h,tee]=col,[sx,sy]=root,[x,y]=dest;
     let dx=x-sx,dy=y-sy,l=max(1,hypot(dx,dy));
+    if(o.id||o.style)p.armSpan?.((o.id||o.style)+(k<0?'/left':'/right'),l);
     let mx=joint?joint[0]:(sx+x)/2-k*dy/l*min(12,600/l);
     let my=joint?joint[1]:(sy+y)/2+k*dx/l*min(15,620/l);
     let r=atan2(y-my,x-mx);

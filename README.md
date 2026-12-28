@@ -1,8 +1,8 @@
 <div align="center">
 
-# Pixel MV 3.5 · 像素歌词 MV
+# Pixel MV 3.6 · 像素歌词 MV
 
-让歌词里的动作发生在镜头里。人物接住礼物，机位切近，手上的动作接着演。
+听见一句歌词，先想象它该怎么演。缺少的角色、表情、动作和道具按歌补画，换镜时把刚才的动作接下去。
 
 [安装与升级](#quickstart)　·　[下载 ZIP](https://github.com/fzk888/pixel-mv/archive/refs/heads/main.zip)　·　[复现演示](#demo)　·　[高清编排手册](references/hd.md)
 
@@ -14,7 +14,20 @@
 
 把本地音频交给 Codex，输入 **“用 $pixel-mv 做这首歌，歌词唱到什么，画面就演什么。副歌多切画面，人物动作接着上一镜。逐字变红，再做一张同款封面。”** 有参考片、LRC、逐字稿或定稿人物时一起提供。
 
-## 3.5 · 开场看承接，字幕跟重音
+## 3.6 · 让画面跟着歌变
+
+可以直接说，**“主角小一点，环境有生活细节。每句都要演出来，关键动作让对方有反应。缺道具就新画，别让角色一直走路。检查完给我最终版。”**
+
+| 制作环节 | 这次能做什么 |
+| --- | --- |
+| [构图与素材](references/creation.md) | 先按歌词做八项美术设计。`review.md` 汇总角色、表情、道具、环境和镜头，列出试镜占位、待设计镜头与重复演法 |
+| [连续表演](references/acting.md) | 同一个动作换机位接着演。自动取景照顾配角回应，手排特写可能挡住回应时标出时间 |
+| [动态道具](references/creation.md#parts) | 新画部件可以各自活动。羽扇展开、指南针回摆、收音机调谐是三种可选示例。用 [道具提取工具](scripts/prop_library.py) 单独取模型，下一首重新设计场景 |
+| [交付前检查](references/creation.md#final) | `--final` 在正式导出前拦下显式占位。装有 OpenCV 时从实际 MP4 里找局部动作较少的连续三镜，提供去字幕区域的连帧对照 |
+
+动作和物件根据本次录音决定。自动初稿需要 Codex 逐句编排，脚本无法判定审美或留存效果。已有工程用 `--resume` 继续，动态道具用 3.6 新建的高清或逐镜自绘工程。
+
+## 开场承接和重音字幕
 
 **“先让人看懂前两秒发生了什么，五秒后接着演。快句稳稳跟唱，只有重要的词轻轻抬起。先自己检查，给我最终版。”**
 
@@ -25,7 +38,7 @@
 | [逐字验片](references/hd.md#check) | `--glyphs` 跟随动态字形到实际 MP4 逐帧看变色，定位提前、漏尾和切镜回白。旧片仍支持固定字形复核 |
 | [制作与验收](references/acceptance.md) | 从开场到尾奏逐项核对人物、视线、握点、走位、音画和交付。交付前做[小屏实播](references/production.md#playback)并核对文件。用成片的角色、动作与光色[重排竖版封面](references/art-direction.md#portrait) |
 
-`--resume` 保留原工程画笔。新排版使用 3.5 新建的高清或逐镜自绘工程。取景图与字幕报告帮助定位问题，实际节奏要结合原声复看。留存表现需要发布后数据。
+重音字幕支持 3.5 起新建的高清和逐镜自绘工程。取景图与字幕报告帮助定位问题，实际节奏要结合原声复看。
 
 ## 连续表演与动作复核
 
@@ -67,7 +80,7 @@
 
 [复现这组分镜](#demo) · [对照两版相同时间的画面](references/performance.md#framing) · [让自绘人物也能检查握点](references/hd.md#poses)
 
-| 你想做的事 | 3.5 怎么做 |
+| 你想做的事 | 3.6 怎么做 |
 | --- | --- |
 | 一首新歌，一套新画面 | 默认用高清角色。五种画风共用角色和画笔，按本次歌词选景、光线与道具。按需重绘，原版像素人物与专用场面可加 `--legacy` |
 | 同一句切几镜 | 把切点与表演起点分开。换机位后人物继续伸手、接住、松开，画面可以从手机、信封或星星展开 |
@@ -199,7 +212,7 @@ python3 "$skill/scripts/setup.py" ./studio
 ./studio/.venv/bin/python "$skill/scripts/mv.py" --project ./studio/song --audio "./song.flac" --title "歌名" --language zh
 ```
 
-打开 `studio/song/draft.mp4` 看初稿，查看 `review.md` 找到疑似漏词或重复构图，编辑 `web/timeline.json` 与 `web/custom.js` 后用 `--resume --out 新文件.mp4` 重渲染。首次只想排分镜可加 `--plan-only`。更多参数、离线模型、指定片段和新增动作见 [运行手册](references/studio.md)。
+打开 `studio/song/draft.mp4` 看初稿，查看 `review.md` 找到疑似漏词或重复构图，编辑 `web/timeline.json` 与 `web/custom.js` 后用 `--resume --out 新文件.mp4` 重渲染。第一次排分镜可加 `--plan-only`。准备交付时先用 `--resume --final --plan-only` 复核，再用 `--resume --final --out 新文件.mp4` 导出。更多参数、离线模型、指定片段和新增动作见 [运行手册](references/studio.md)。
 
 <a id="demo"></a>
 ## 复现 3.2 无声演示

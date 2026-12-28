@@ -1,4 +1,6 @@
-# 3.5 逐镜自绘
+# 3.6 逐镜自绘
+
+建工程前做[八项美术设计](creation.md)。3.6 起可把已经验证的单件模型带入逐镜自绘。见[道具包与握点](creation.md#parts)。正式导出前逐镜替换试镜，在 `review.md` 对照唱句所覆盖的镜头，按[实片复核](creation.md#final)检查。
 
 需要沿用内置高清男女主的脸，按歌新画衣服、手势、视角或前景转场时选这个入口。使用五套现成画风、排练页保存的分镜或旧版自绘动作时，沿用[高清编排](hd.md)。两个入口共用高清原图、表情与步态脚本、歌曲分析、视频导出和实片检查。逐镜自绘的空间、服装、机位、剪辑和封面由本曲的代码决定。
 
@@ -11,7 +13,8 @@ python SKILL/scripts/mv.py --project song --audio recording.m4a --title 歌名 -
 python SKILL/scripts/mv.py --project song --resume --preview
 python SKILL/scripts/mv.py --project song --resume --framing --out song/frames
 python SKILL/scripts/mv.py --project song --resume --from 0 --to 5 --out song/open.mp4
-python SKILL/scripts/mv.py --project song --resume --out song/full.mp4
+python SKILL/scripts/mv.py --project song --resume --final --plan-only
+python SKILL/scripts/mv.py --project song --resume --final --out song/full.mp4
 python SKILL/scripts/mv.py --project song --resume --cover --out song/cover.png
 ```
 
@@ -114,10 +117,16 @@ stage.art(echo.impact > .2 ? '6-090' : '6-091', 267, 303-14*echo.impact,
 
 从 3.4 起新建的自绘工程在 `--framing` 取样时标出「查字幕遮挡」。检查手掌、鞋尖与当行字幕的范围是否交叠。给自绘的关键物件也可在画它的位置调用 `p.avoidCaption?.('指针',x,y,w,h)`，矩形使用当前局部坐标。导出时逐帧检查，`performance.json` 的 `captionRisks` 按部位合并连续区间，`at` 是全曲秒，`first` 与 `last` 是从零起算的片内帧号。这里用包围框提示，先看实片再决定是否移机位。标签与 `--glyphs` 的变色检查互相独立。
 
-3.5 新建工程使用[词组排版](hd.md#phrases)，每个字以固定横向位置独立变色。`p.avoidCaption` 依据当前字的高度与缩放计算交叠。若只在上浮时短暂挡住手势，先改重音范围或动作轨迹。取景抽样之外还要看导出报告里的实际时刻。
+3.5 起新建工程使用[词组排版](hd.md#phrases)，每个字以固定横向位置独立变色。`p.avoidCaption` 依据当前字的高度与缩放计算交叠。若只在上浮时短暂挡住手势，先改重音范围或动作轨迹。取景抽样之外还要看导出报告里的实际时刻。
 
 对 `expectedContacts` 里落在片内的时段，导出时从实际视频生成 `contacts-*.jpg`。按 `coverage` 的 `sheet`、`row`、`frames` 找到对应行。每行最多七帧，分别取接触前后、中段与松手附近。片头片尾按可见帧调整，切镜后重新找位置。缺少定位时看整幅画面。连续走跑与反应按原速、半速复看，自绘工程不自动生成常规高清编排的 `motion-*.jpg`。
 
 看 `成片名.review/performance.json` 的 sourceFrames、contacts、feet 与 review。物件在完全握住时才计入握点检查。默认允许 1 个场地单位，可按物件半径设 `obj.tolerance`。自绘交互在各自绘制坐标系下调用 `p.tag?.('目标名',x,y)`，再用 `p.contact?.('标签','boy/right','目标名',容差)` 对照。脚底用支撑区间内相对场地的偏移，镜头切换或有意改变原点时需结合画面判断。只登记真实绘制过的对象，坐标重合不能证明遮挡、眼神与动作自然。
 
 看开场、逐镜取景、实片抽帧和音画检查。逐字时间来自估计时，复听快读、拖音和停顿并修正。重唱安排新的镜内事件与机位，不将试镜演示当作歌曲场景。
+
+3.6 新画笔在 `performance.json` 额外记录以下几项，旧工程缺记录时直接看原片。
+
+- `castFrames` 按角色统计与画面相交的姿态或表情标签。`longestPose` 找到每个角色连续使用同一标签最久的一段，记录起点秒数、首末帧和帧数。对照这段的视线、重心和嘴形，确认情绪有推进，或有意保留停顿。出画后重新计时。标签相同仍可能有动作，取景框相交也不能证明脸部可见。
+- `propFrames` 统计通过 `stage.prop` 登记的模型绘制帧数。对照画面看它是否被挡住。
+- `longestReach` 定位每只手离肩膀最远的一帧，全曲秒数见 `at`。肩手距离采用角色局部单位，便于比较特写和全景。握点对上后再看手臂有无拉长、两只手是否重叠。必要时先走近，再伸手。

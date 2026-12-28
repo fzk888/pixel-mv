@@ -250,7 +250,8 @@ window.HDInteract=function(g,A,images,item,t,mark,stage,age){
    for(const d of [-1,1])mark(d===-1?'leftEdge':'rightEdge',spec.grip[0]+d*flip*separation/scale,support+height(-d)/scale)
    mark('focus',0,0)
   }else if(held)mark('fold',gripX,support)
-  HDProps(g,A,flight?age:t,prop,0,{wind,held,handling:true,spin:bounce?lead*roll:undefined,quiet:item.quiet})
+  HDProps(g,A,flight?age:t,prop,0,{wind,held,handling:true,spin:bounce?lead*roll:undefined,quiet:item.quiet,
+    elapsed:(age??t)-(item.propAt??0)})
  },bounce?0:lead*roll)
  arms.forEach(f=>f())
  if(item.accent==='spark'&&t>=hit&&t<=hit+.58){

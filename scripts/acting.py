@@ -252,6 +252,11 @@ def gestures(cue,events):
         e.setdefault(key,dict(id=kind,when=when))
 
 
+def numbers(row, count):
+    return (isinstance(row, list) and len(row)==count and
+            all(type(x) in (int,float) and math.isfinite(x) for x in row))
+
+
 def check_model(name, model):
     if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*",name):
         raise ValueError(f"道具名 {name} 请使用英文标识")
@@ -261,17 +266,34 @@ def check_model(name, model):
     if not isinstance(aliases,list) or any(not isinstance(s,str) or not s.strip() for s in aliases):
         raise ValueError(f"{name} aliases 需要非空简称组成的列表")
     grip=model.get("grip",[])
-    if len(grip)!=2 or not all(math.isfinite(x) and abs(x)<=80 for x in grip) or not 0<model.get("scale",0)<=1.5 or not 0<model.get("span",0)<=80:
+    scale,span=model.get("scale"),model.get("span")
+    if (not numbers(grip,2) or max(map(abs,grip))>80 or not numbers([scale,span],2)
+            or not 0<scale<=1.5 or not 0<span<=80):
         raise ValueError(f"{name} grip、scale 或 span 范围有误")
     if model.get("grasp","palm") not in ("palm","stem","pinch"):
         raise ValueError(f"{name} grasp 可选 palm、pinch、stem")
     if "directional" in model and not isinstance(model["directional"],bool):
         raise ValueError(f"{name} directional 请填 true 或 false")
-    if "bottom" in model and not 0<=model["bottom"]-grip[1]<=80:
+    if "bottom" in model and (not numbers([model["bottom"]],1) or not 0<=model["bottom"]-grip[1]<=80):
         raise ValueError(f"{name} bottom 为底部纵坐标，需要在握点下方 0 至 80 单位")
-    if not model.get("paths") or any(not isinstance(p,list) or not 2<=len(p)<=4 or
+    if not model.get("paths") or any(not isinstance(p,list) or not 2<=len(p)<=5 or
+                                     len(p)==5 and not isinstance(p[4],str) or
                                      not isinstance(p[0],str) or not p[0].lstrip().startswith(("m","M")) for p in model["paths"]):
-        raise ValueError(f"{name} 需要 paths，每项为 [路径,填色,可选描边,可选线宽]")
+        raise ValueError(f"{name} 需要 paths，每项为 [路径,填色,可选描边,可选线宽,可选部件名]")
+    parts=model.get("parts",{})
+    if not isinstance(parts,dict) or "" in parts or set(parts)!={p[4] for p in model["paths"] if len(p)==5}:
+        raise ValueError(f"{name} 的 parts 名称与路径引用不一致")
+    for key, part in parts.items():
+        where=f"{name} 部件 {key}"
+        if (not isinstance(part,dict) or not numbers(part.get("pivot"),2) or
+                not isinstance(part.get("loop",False),bool)):
+            raise ValueError(f"{where} 需要 pivot [轴心 x,轴心 y]，loop 可选布尔值")
+        keys=part.get("keys")
+        if (not isinstance(keys,list) or len(keys)<2 or
+                any(not numbers(row,6) or row[4]<=0 or not 0<=row[5]<=1 for row in keys)):
+            raise ValueError(f"{where} 至少两帧 [秒,横移,纵移,角度,正倍率,不透明度 0–1]")
+        if keys[0][0]!=0 or any(a[0]>=b[0] for a,b in zip(keys,keys[1:])):
+            raise ValueError(f"{where} 必须从 0 秒开始且时间递增")
 
 
 def check_notes(notes,cues,props):
@@ -290,7 +312,7 @@ def check_notes(notes,cues,props):
 
 
 OPTIONS = {"act","prop","actor","mood","partnerMood","gesture","partnerGesture","at","on","place","light","weather","weatherAt",
-           "wind","life","size","companion","transition","views","move","cueText","reply","response","lightAt","frontage"}
+           "wind","life","size","companion","transition","views","move","cueText","reply","response","lightAt","frontage","propAt"}
 FACES = set(FEELINGS) | {"眨眼"}
 MOVES = {"left","right","push","pull"}
 WIPES = {"cut","match","fan","fold","whip","page","cloud","shutter","iris","spark","lantern","petal","door","paper","tiles"}
@@ -432,6 +454,12 @@ def events(cue, hits, notes, ci, allowed, models, previous, named=()):
                             ("size",{"远景","全景","中景","近景","特写"})):
             if key in note and note[key] not in choices:
                 fail(f"未知 {key} {note[key]}")
+        if "propAt" in note:
+            t=note["propAt"]
+            if not models.get(e.get("prop"),{}).get("parts"):
+                fail("propAt 需要带 parts 的自绘道具")
+            if type(t) not in (int,float) or not 0<=t<cue["end"]-cue["start"]:
+                fail("propAt 填相对本句起点的秒数")
         if "frontage" in note and note.get("place","street")!="street":
             fail("frontage 需要 street 街景")
         if "companion" in note:

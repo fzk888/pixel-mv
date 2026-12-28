@@ -1,4 +1,4 @@
-"""Pixel MV 3.6: build an editable project, preview, export and inspect it."""
+"""Pixel MV 3.7: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -13,6 +13,7 @@ import tempfile
 import threading
 import webbrowser
 
+from check_lyrics import uses_estimates
 from director import plan
 import acting
 import design
@@ -93,7 +94,7 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     for name in ["pixel-mv.js", "custom.js", "stage.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
-    info.update(version="3.6", style=style, castPack=cast if legacy else "hd")
+    info.update(version="3.7", style=style, castPack=cast if legacy else "hd")
     if legacy:
         if any(k in cue for cue in info["cues"] for k in PHRASE_KEYS):
             print("原版像素沿用固定字幕。新工程保留字时，省略词组间距、轻抬和淡出。")
@@ -246,9 +247,7 @@ def inspect(info, folder, fps=30):
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句没有独立绑定镜头，复看跨句表演和字幕')
         if c.get("uncertain"):
             issues.append(f'{c["start"]:.2f}s 第 {i+1} 句待听校 {c["uncertain"]}')
-        if ((not c.get("times") and c.get("estimatedWordTimes"))
-                or c.get("timingSource") in ("syllables", "estimated", "mixed")
-                or ("估时" in info["method"] and not c.get("timingSource"))):
+        if uses_estimates(info, c):
             timings.append(i+1)
         elif not c.get("times"):
             issues.append(f'{c["start"]:.2f}s 缺字级进度')
@@ -281,7 +280,7 @@ def inspect(info, folder, fps=30):
         for name,model in rigs["props"].items():
             if "parts" in model:
                 if not (stage/"parts.js").is_file():
-                    raise ValueError(f"{name} 使用动态部件，请在用 3.6 新建的工程中载入")
+                    raise ValueError(f"{name} 使用动态部件，请在 3.6 或更新版本新建的工程中载入")
                 acting.check_model(name,model)
         catalog=json.loads((stage/"catalog.json").read_text(encoding="utf-8"))
         seen=set()

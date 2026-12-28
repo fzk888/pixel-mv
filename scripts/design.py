@@ -141,6 +141,18 @@ def summary(info, models, motions=None):
           "| 镜头衔接 | "+tally(s.get("transition") for s in shots[1:])+" |",
           "| 高光候选 | "+labels(heroes)+" |",
           "| 素材与表演缺口 | "+(f'待处理镜号 {", ".join(map(str,todo))}' if todo else "无显式占位，逐句对照成片")+" |",""]
+    lines = [cue["text"] for cue in info["cues"]]
+    title = (info.get("title") or "").strip()
+    repeats = [line for line,n in Counter(lines).items() if n > 1 and line.strip()]
+    if title and sum(line.count(title) for line in lines) > 1 and title not in repeats:
+        repeats.insert(0,title)
+    if repeats:
+        rows += ["### 重唱复看", "",
+                 "用 `compare.py --phrase` 看唱前、词中和唱后。每次是谁主动，谁有回应，哪一步改变了观众的理解？", ""]
+        for phrase in repeats:
+            groups = [str(i) for i,line in enumerate(lines,1) if phrase in line]
+            rows.append(f'- 「{phrase}」第 {"、".join(groups)} 句')
+        rows.append("")
     # A line can cross cuts. The basic shot table binds only one cue per shot.
     catalog=json.loads((Path(__file__).resolve().parents[1]/"assets/props/kinetic.json").read_text(encoding="utf8"))["props"]
     suggest=acting.prop_names(catalog)

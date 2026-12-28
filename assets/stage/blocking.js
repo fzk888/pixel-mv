@@ -100,7 +100,8 @@ function blocking(p,cast,pictures={},models={}){
         if(weight<1)continue;
         const role=actors[i].id||actors[i].style;
         const id=role+(hand==='L'?'/left':'/right');
-        const key=obj.id+'/'+n;
+        // Two actors can carry separate copies of the same prop in one frame.
+        const key=obj.id+'/'+id+'/'+n;
         p.tag?.(key,...at);p.contact?.(obj.id+' '+id,key,id,obj.tolerance??1)
       }
     },obj.angle||0);

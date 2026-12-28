@@ -9,9 +9,11 @@ output{font-variant-numeric:tabular-nums}section{margin:18px 0;gap:16px;align-it
 video,img{width:100%;display:block}video{aspect-ratio:16/9}figcaption{color:#bed2e4;font-size:13px;margin-top:6px;overflow-wrap:anywhere}
 #covers figure{flex:0 1 180px}#videos.grid figure:after{content:"";position:absolute;pointer-events:none;top:0;width:100%;aspect-ratio:16/9;background:linear-gradient(#fff6 1px,transparent 1px) 0 0/100% 5%}
 #status{color:#ffcd83}#videos:empty,#videos:empty+footer,nav:has(+ #videos:empty){display:none}
+nav label:not([hidden]){display:flex;align-items:center;gap:7px;cursor:pointer;min-height:36px}
+#context{width:16px;height:16px;margin:0}nav small{color:#bed2e4}
 </style>
 <h1>版本对照</h1>
-<!--motion--><nav><button id="all">全片</button><!--ranges--></nav>
+<!--motion--><nav><button id="all">全片</button><!--ranges--><label hidden><input id="context" type="checkbox">连看本句和下句</label><!--timing--></nav>
 <section id="videos"><!--videos--></section>
 <footer><button id="play">播放</button><button id="slow">半速</button><button id="grid">占高线 5%</button>
 <input aria-label="播放位置" type="range" step=".001" min="0" value="0"><output></output></footer>
@@ -21,7 +23,7 @@ video,img{width:100%;display:block}video{aspect-ratio:16/9}figcaption{color:#bed
 const $=s=>document.querySelector(s), videos=[...document.querySelectorAll('video')], main=videos.at(-1);
 if(main){
   main.muted=false;
-  const seek=$('input'),play=$('#play'),buttons=[...document.querySelectorAll('nav button')];
+  const seek=$('footer input'),play=$('#play'),buttons=[...document.querySelectorAll('nav button')],context=$('#context');
   let start=0,end=0,limit=0,playing=false;
   function position(t){
     seek.value=t;
@@ -36,6 +38,9 @@ if(main){
   }
   function select(btn){
     start=Number(btn.dataset.start||0);end=Number(btn.dataset.end||limit);
+    if(context.checked && btn.dataset.lead){
+      start=Number(btn.dataset.lead);end=Math.min(limit,Number(btn.dataset.response));
+    }
     for(const b of buttons)b.setAttribute('aria-pressed',b===btn);
   }
   function tick(){
@@ -62,6 +67,13 @@ if(main){
       b.onclick=()=>{select(b);jump(start);run()};
     }
     play.disabled=seek.disabled=false;
+    if(buttons.some(b=>b.dataset.lead)){
+      context.parentElement.hidden=false;
+      context.onchange=()=>{
+        const active=$('nav button[aria-pressed=true]');
+        if(active?.dataset.lead){select(active);jump(start)}
+      };
+    }
     select($('#all'));position(0);
     play.onclick=()=>playing?pause():run();
     seek.oninput=()=>{pause();select($('#all'));jump(+seek.value)};

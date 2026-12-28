@@ -8,7 +8,12 @@ from pathlib import Path
 import subprocess
 import unicodedata
 
-import numpy as np
+
+def uses_estimates(info, cue):
+    source = cue.get("timingSource")
+    return bool((not cue.get("times") and cue.get("estimatedWordTimes"))
+                or source in ("syllables", "estimated", "mixed")
+                or ("估时" in info.get("method", "") and not source))
 
 
 def compare_text(cues, text):
@@ -34,6 +39,8 @@ def compare_text(cues, text):
 
 
 def inspect_band(frames, base, fill, border):
+    import numpy as np
+
     # Track the same pixels throughout a line. Both endpoints must resemble the
     # configured colours, and the interiors must stay near the colour segment.
     colors = frames.astype(np.float32)
@@ -68,7 +75,19 @@ def inspect_band(frames, base, fill, border):
                 maxDrop=round(drop,3), changedShare=round(ratio,3), pixels=int(mask.sum()), tailPixels=tail)
 
 
+def movie_clock(info, path):
+    probe = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
+        '-show_entries','stream=avg_frame_rate,start_time,duration,width,height','-of','json',str(path)])
+    stream = json.loads(probe)['streams'][0]
+    fps = float(Fraction(stream['avg_frame_rate']))
+    if abs(float(stream.get('start_time',0))) > 1/fps or abs(float(stream['duration'])-info['duration']) > 1/fps+.005:
+        raise ValueError("需要从 0 秒开始、与工程等长的完整视频")
+    return stream,fps
+
+
 def movie_settings(info, path):
+    import numpy as np
+
     def color(s):
         return np.array(list(bytes.fromhex(s.removeprefix('#'))),dtype=np.float32)
     style = info.get('caption', {})
@@ -76,12 +95,7 @@ def movie_settings(info, path):
     border = color(style.get('outline') or '#fff6df')
     if base.shape != (3,) or fill.shape != (3,) or np.array_equal(base,fill):
         raise ValueError("使用两种不同的 #RRGGBB 字幕颜色")
-    probe = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
-        '-show_entries','stream=avg_frame_rate,duration,width,height','-of','json',str(path)])
-    stream = json.loads(probe)['streams'][0]
-    fps = float(Fraction(stream['avg_frame_rate']))
-    if abs(float(stream['duration'])-info['duration']) > 1/fps+.005:
-        raise ValueError("需要从 0 秒开始、与工程等长的完整视频")
+    stream,fps = movie_clock(info, path)
     return stream,fps,base,fill,border
 
 
@@ -98,6 +112,8 @@ def wipe_end(cue, fps):
 
 
 def inspect_movie(info, path):
+    import numpy as np
+
     _,fps,base,fill,border = movie_settings(info,path)
     cmd = ['ffmpeg','-v','error','-xerror','-i',str(path),'-an','-vf',
            'scale=640:360:flags=area,crop=640:36:0:306','-pix_fmt','rgb24','-f','rawvideo','-']
@@ -135,6 +151,8 @@ def inspect_movie(info, path):
 
 def inspect_glyphs(info, path, workspace):
     """Follow each visible letter through the whole line, including later cuts."""
+    import numpy as np
+
     stream,fps,base,fill,_ = movie_settings(info,path)
     if stream['width']*9!=stream['height']*16:
         raise ValueError("逐字复核支持内置 16:9 字幕")

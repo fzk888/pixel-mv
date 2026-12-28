@@ -58,7 +58,7 @@ def create(folder, source, info, raw):
     if raw is not None:
         save(folder/"asr.json", raw)
     save(folder/"source.json", {"file": str(source), "bytes": source.stat().st_size})
-    info.update(version="3.6", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
+    info.update(version="3.7", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
                 stageArt=[], expectedContacts=[],
                 caption={"layout": "phrases", "base": "#fff9ee", "progress": "#ff796d", "outline": "#2d1e35"})
     # A timed rehearsal, deliberately free of locations or narrative from previous songs.
@@ -202,12 +202,16 @@ def review(folder, trace, start, fps, expected=(), *, video=None):
     # Use an independent plan. A contact omitted from drawing code otherwise
     # cannot fail, even when both reference points disappear together.
     coverage = []
+    # Compare in frame units with the same rounding tolerance as the sample
+    # indices. Clip boundaries can differ by a few ulps after a CLI round-trip.
+    epsilon = 1e-7
     for hold in expected:
         label = hold["label"]
-        if hold["end"] <= start or hold["start"] >= start+len(trace)/fps:
+        a, b = (hold["start"]-start)*fps, (hold["end"]-start)*fps
+        if b <= epsilon or a >= len(trace)-epsilon:
             continue
-        first = max(0, math.ceil((hold["start"]-start)*fps-1e-7))
-        end = min(len(trace), math.ceil((hold["end"]-start)*fps-1e-7))
+        first = max(0, math.ceil(a-epsilon))
+        end = min(len(trace), math.ceil(b-epsilon))
         absent = [i for i in range(first,end) if not any(c[0]==label for c in trace[i]["contacts"])]
         coverage.append(dict(label=label, first=first, expected=end-first, unregistered=len(absent)))
         if absent or first == end:

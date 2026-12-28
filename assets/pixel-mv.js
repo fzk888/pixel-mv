@@ -25,9 +25,96 @@ window.PixelMV = (() => {
     }
   }
 
-  function karaoke(g, cue, t, width, height, style = {}) {
+  // Layout in stage coordinates. The renderer, contact checks and decoded-video
+  // sampler share just the glyph geometry, never the measured colour progress.
+  function phraseLayout(g, cue, t) {
+    const chars=Array.from(cue.text), times=cue.times ?? cue.estimatedWordTimes;
+    let size=36;
+    const gap=i=>!i?0:cue.phraseBreaks?.includes(i)?6:2;
+    const font=()=> '900 '+size+'px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+    g.font=font();
+    const total=chars.reduce((w,ch,i)=>w+g.measureText(ch).width+gap(i),0);
+    const fit=Math.min(1,876/total);
+    size*=fit;
+    g.font=font();
+    const widths=chars.map(ch=>g.measureText(ch).width);
+    let x=480-widths.reduce((w,v,i)=>w+v+gap(i)*fit,0)/2;
+    const cells=chars.map((ch,i)=>{
+      const w=widths[i];
+      x+=gap(i)*fit;
+      const cell={ch,x:x+w/2,y:494.5,w,zoom:1};
+      x+=w;
+      return cell
+    });
+    const smooth=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
+    for(const [a,b] of cue.lift||[]){
+      const end=times[b-1][1], span=end-times[a-1][0];
+      // Stagger the attack. Release the word together without moving its neighbours.
+      const release=Math.min(.86,span*.34,(end-times[b-1][0])*.72);
+      for(let i=a-1;i<b;i++){
+        const start=times[i][0];
+        const attack=Math.min(.16,end-start-release);
+        const rise=Math.min(5.5,span*6)*smooth((t-start)/attack)*smooth((end-t)/release);
+        cells[i].y-=rise*fit;
+        cells[i].zoom+=rise*.0078
+      }
+    }
+    return {cells,size,font:g.font}
+  }
+
+  function phrases(g,cue,t,style,visit) {
+    const {cells,size}=phraseLayout(g,cue,t), times=cue.times ?? cue.estimatedWordTimes;
+    if(cue.tailFade && times){
+      // Cue ends are exclusive. Finish on a sampled frame, never erase the
+      // first fully sung frame just to make room for a fade.
+      const last=Math.ceil(cue.end/frame-1e-7)-1;
+      const full=Math.ceil(times.at(-1)[1]/frame-1e-7);
+      if(last>full){
+        const remaining=last-t/frame;
+        if(remaining<=1e-7)return;
+        g.globalAlpha*=Math.min(1,remaining/Math.min(cue.tailFade/frame,last-full));
+      }
+    }
+    const shade=g.createLinearGradient(0,443,0,540);
+    shade.addColorStop(0,'#28142800');shade.addColorStop(1,'#26132a38');
+    g.fillStyle=shade;g.fillRect(0,443,960,97);
+    g.lineJoin=g.lineCap='round';g.textBaseline='middle';g.textAlign='center';
+    const stroke=(ch,color,w,dy=0)=>{
+      g.strokeStyle=color;g.lineWidth=w*size/36;g.strokeText(ch,0,dy)
+    };
+    function fill(ch,color,w){
+      stroke(ch,color,w);g.fillStyle=color;g.fillText(ch,0,0)
+    }
+    for(const [i,{ch,x,y,w,zoom}] of cells.entries()){
+      if(!ch.trim())continue;
+      if(visit)visit(x,y,w*zoom,size*zoom);
+      g.save();g.translate(x,y);g.scale(zoom,zoom);
+      stroke(ch,'#180e23a8',6.25,1.65);
+      stroke(ch,style.outline,5.9);
+      fill(ch,style.base,.74);
+      if(times){
+        const [a,b]=times[i];
+        const progress=t+frame>=cue.end?1:(t-a)/(b-a);
+        if(progress>0){
+          if(progress<1){
+            g.beginPath();g.rect(-w/2-2,-size,w*progress+2,2*size);g.clip()
+          }
+          fill(ch,style.progress,.89)
+        }
+      }
+      g.restore()
+    }
+  }
+
+  function karaoke(g, cue, t, width, height, style = {}, visit) {
     if (!cue) return;
     g.save();
+    if(style.layout==='phrases'){
+      g.scale(width/960,height/540);
+      phrases(g,cue,t,style,visit);
+      g.restore();
+      return
+    }
     let size = Math.round(height * 0.069);
     const font = () => { g.font = 'bold ' + size + 'px "Microsoft YaHei", "Noto Sans CJK SC", sans-serif'; };
     font();
@@ -133,5 +220,5 @@ window.PixelMV = (() => {
       caption(out, cue, t, width, height);
     };
   }
-  return {create, karaoke};
+  return {create, karaoke, phraseLayout};
 })();

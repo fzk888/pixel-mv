@@ -5,7 +5,7 @@
 <script src="kit/ink.js"></script><script src="kit/cast.js"></script><script src="kit/motion.js"></script>
 <script src="kit/expression.js"></script><script src="kit/kinetics.js"></script>
 <script src="kit/sprites.js"></script><script src="kit/portrait.js"></script>
-<script src="kit/blocking.js"></script><script src="kit/reel.js"></script>
+<script src="kit/blocking.js"></script><script src="kit/pixel-mv.js"></script><script src="kit/reel.js"></script>
 <script src="score.js"></script>
 <script src="story.js"></script>
 <script>
@@ -26,6 +26,6 @@ function film(p,cast){
 }
 window.mv=direct(document.querySelector('#video'),film,{
  duration:score.duration,lyrics:score.cues.map(c=>({...c,times:c.times||c.estimatedWordTimes})),
- originals,base:score.caption.base,color:score.caption.progress,outline:score.caption.outline
+ originals,caption:score.caption,base:score.caption.base,color:score.caption.progress,outline:score.caption.outline
 });
 </script></body></html>

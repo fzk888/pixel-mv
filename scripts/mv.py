@@ -1,4 +1,4 @@
-"""Pixel MV 3.4: build an editable project, preview, export and inspect it."""
+"""Pixel MV 3.5: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -18,11 +18,12 @@ import hd
 import stage
 import y2k
 import winter
-from verification import compare_audio, storyboard
+from verification import compare_audio, opening_notes, storyboard
 from rhythm import check_rhythm
 from song import align, analyse, decode, lyrics, recognize, transcript
 
 ROOT = Path(__file__).resolve().parents[1]
+PHRASE_KEYS = ("phraseBreaks", "lift", "tailFade")
 
 
 def save(file, data):
@@ -90,8 +91,13 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     for name in ["pixel-mv.js", "custom.js", "stage.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
-    info.update(version="3.4", style=style, castPack=cast if legacy else "hd")
+    info.update(version="3.5", style=style, castPack=cast if legacy else "hd")
     if legacy:
+        if any(k in cue for cue in info["cues"] for k in PHRASE_KEYS):
+            print("原版像素沿用固定字幕。新工程保留字时，省略词组间距、轻抬和淡出。")
+            for cue in info["cues"]:
+                for k in PHRASE_KEYS:
+                    cue.pop(k, None)
         shutil.copy2(assets/"actors.js", web/"actors.js")
         shutil.copytree(pack/"motion", web/"motion")
     else:
@@ -120,7 +126,7 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
         info.pop("winter", None)
     if not legacy:
         info["art"] = {}
-        info["caption"] = dict(base="#fffaf1", progress="#ff584a", outline="#231d39")
+        info["caption"] = dict(layout="phrases", base="#fffaf1", progress="#ff6558", outline="#231d39")
         info["cover"] = dict(at=hd.cover_time(info["shots"]), artist=info["cover"]["artist"])
         info.pop("wardrobe", None)
     elif style == "winter":
@@ -164,6 +170,28 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     return info
 
 
+def validate_phrasing(cue, i):
+    n = len(cue["text"])
+    gaps = cue.get("phraseBreaks", [])
+    if (not isinstance(gaps, list) or any(type(x) is not int or not 1 <= x < n for x in gaps)
+            or gaps != sorted(set(gaps))):
+        raise ValueError(f"第 {i} 句 phraseBreaks 需按升序填写句内分隔前的字序，从 1 开始")
+    spans = cue.get("lift", [])
+    if not isinstance(spans, list):
+        raise ValueError(f"第 {i} 句 lift 需要字序区间列表")
+    last = 0
+    for pair in spans:
+        if (not isinstance(pair, list) or len(pair) != 2 or any(type(x) is not int for x in pair)
+                or not last < pair[0] <= pair[1] <= n):
+            raise ValueError(f"第 {i} 句 lift 按首尾字序填写，从 1 开始，区间递增且不重叠")
+        last = pair[1]
+    fade = cue.get("tailFade", 0)
+    if type(fade) not in (int, float) or not 0 <= fade <= cue["end"]-cue["start"]:
+        raise ValueError(f"第 {i} 句 tailFade 应为不超过本句时长的秒数")
+    if (spans or fade) and not (cue.get("times") or cue.get("estimatedWordTimes")):
+        raise ValueError(f"第 {i} 句的重音或收尾需要逐字时间")
+
+
 def validate_cues(info):
     cues = info["cues"]
     previous = 0
@@ -172,6 +200,10 @@ def validate_cues(info):
         if not (previous <= a < b <= info["duration"]+1e-6) or not cue["text"]:
             raise ValueError(f"第 {i} 句为空、越界或时间重叠")
         previous = b
+        if any(k in cue for k in PHRASE_KEYS):
+            if info.get("caption", {}).get("layout") != "phrases":
+                raise ValueError(f"第 {i} 句的动效需要使用 3.5 新建的高清或逐镜自绘工程")
+            validate_phrasing(cue, i)
         spans = cue.get("times", cue.get("estimatedWordTimes"))
         if spans is None:
             continue
@@ -231,13 +263,7 @@ def inspect(info, folder, fps=30):
             f'{len(shots)} 镜 · {len(set(s["action"] for s in shots))} 种动作 · {dict(sizes)}',
             f'高光候选（秒） {heroes}', f'字幕来源 {info["method"]} · {len(cues)} 句 · {len(timings)} 句含估时',
             f'模式 {stats["mode"]} · 每秒 {stats["shotsPerSecond"]} 镜 · 卡点 {stats["beatShots"]} 镜 · 硬切 {stats["hardCuts"]} 次']
-    opening_end=min(2,info["duration"])
-    cuts=[f'{s["start"]:.2f}s' for s in shots[1:] if s["start"]<opening_end]
-    first_word=(cues[0].get("times") or [[cues[0]["start"]]])[0][0] if cues else None
-    opening_line=f'开场 {opening_end:g} 秒 · 切点 ' + ("、".join(cuts) or "无")
-    if first_word is not None:
-        opening_line+=f' · 首句时间稿起点 {first_word:.2f}s'
-    rows.append(opening_line+" · 取景时看 opening.jpg 的首帧、动作和回应")
+    rows.extend(opening_notes(info))
     if stats.get("beatCuts"):
         peaks = "未检测到重音峰值" if stats["nearAccent"] is None else f'距音频峰值 65 ms 内 {stats["nearAccent"]}/{stats["beatCuts"]} 次'
         rows.append(f'最大网格偏差 {stats["maxGridErrorMs"]} ms · {peaks}')

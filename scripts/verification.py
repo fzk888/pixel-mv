@@ -7,6 +7,23 @@ import numpy as np
 from song import decode, RATE
 
 
+def opening_notes(info):
+    """Keep review windows separate from editing decisions, including very short excerpts."""
+    rows = []
+    if info["cues"]:
+        first = info["cues"][0]
+        times = first.get("times") or first.get("estimatedWordTimes")
+        source = "字时" if first.get("times") else "估时" if times else "行起点"
+        rows.append(f'首句{source} {(times[0][0] if times else first["start"]):.3f}s')
+    for start, stop, focus in [(0, 2, "焦点与变化"), (2, 5, "回应与结果"), (5, 8, "下一拍的承接")]:
+        end = min(stop, info["duration"])
+        if start >= end:
+            break
+        cuts = [f'{s["start"]:.3f}s' for s in info["shots"][1:] if start <= s["start"] < end]
+        rows.append(f'- {start}–{end:g} 秒 · {focus} · 切点 ' + ("、".join(cuts) or "无"))
+    return rows
+
+
 def compare_audio(source, output, start, end):
     """Positive lag means the movie plays late. Skip silence, don't claim a hash match."""
     # Decode in timeline order. Independent seeks into AAC can snap each

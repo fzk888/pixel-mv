@@ -1,5 +1,5 @@
 // A deterministic, seekable scene list. A hand-off can paint over both sides of a cut.
-function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',outline='#2d1e35',paperTexture=true,originals}={}) {
+function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',outline='#2d1e35',caption,paperTexture=true,originals}={}) {
   const c=canvas.getContext('2d',{alpha:false,willReadFrequently:true}),p=pen(c);
   const {sat,sm,lin,lerp,rnd,fade,rect,vert,text,isolate,typeface}=p;
   const q=new URLSearchParams(location.search);
@@ -65,6 +65,16 @@ function direct(canvas,film,{duration,lyrics=[],color='#ff665e',base='#fffef7',o
   function karaoke(t) {
     const r=lyrics.find(row=>row.start<=t&&t<row.end);
     if(!r)return;
+    if(caption?.layout==='phrases'){
+      const seen=new Set();
+      PixelMV.karaoke(c,r,t,960,540,caption,(x,y,w,h)=>{
+        for(const [name,[left,top,right,bottom]] of zones){
+          if(right>x-w/2-4 && left<x+w/2+4 && top<y+h/2+4 && bottom>y-h/2-4)seen.add(name)
+        }
+      });
+      captionRisks.push(...seen);
+      return
+    }
     let size=34;
     const letters=Array.from(r.text);
     c.font='900 '+size+'px '+typeface;

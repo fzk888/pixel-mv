@@ -3,11 +3,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Per-shot sampling misses frame zero and makes long title holds look short.
-// Keep this view on a common clock, even when the two edits have different cuts.
-async function openingSheet(page, shots, output, count, fps) {
-  const n=Math.min(count,2*fps);
-  const frames=[...new Set([...Array.from({length:8},(_,i)=>Math.floor(i*n/8)),n-1])];
+// Keep both edits on the same clock. Sample only frames inside the requested cut.
+async function openingSheet(page, shots, output, count, fps, file, windows) {
+  const frames=[];
+  for(const [start,end] of windows){
+    const a=Math.ceil(start*fps), b=Math.min(count,Math.ceil(end*fps));
+    if(b<=a)continue;
+    frames.push(...new Set([a,Math.floor((a+b)/2),b-1]));
+  }
+  if(!frames.length)return;
   const samples=frames.map(frame=>{
     const time=frame/fps;
     const index=shots.findLastIndex(s=>s.start<=time);
@@ -28,7 +32,6 @@ async function openingSheet(page, shots, output, count, fps) {
     }
     return c.toDataURL('image/jpeg',.94).split(',')[1];
   },{samples,fps});
-  const file='opening.jpg';
   fs.writeFileSync(path.join(output,file),Buffer.from(jpg,'base64'),{flag:'wx'});
   return {file,samples};
 }
@@ -50,7 +53,11 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
   if (!samples.length) throw Error('所选区间内没有可取样的镜头');
   fs.mkdirSync(path.dirname(output), {recursive:true});
   fs.mkdirSync(output);
-  const opening=start===0 ? await openingSheet(page,shots,output,frameCount,fps) : undefined;
+  let opening,followThrough;
+  if(start===0){
+    opening=await openingSheet(page,shots,output,frameCount,fps,'opening.jpg',[[0,.3],[.3,.8],[.8,2]]);
+    followThrough=await openingSheet(page,shots,output,frameCount,fps,'follow-through.jpg',[[2,3.5],[3.5,5],[5,8]]);
+  }
   const report = [];
   for (let offset=0; offset<samples.length; offset+=6) {
     const file = 'framing-'+String(offset/6+1).padStart(3,'0')+'.jpg';
@@ -126,6 +133,6 @@ module.exports = async function framing(page, timeline, output, start, frameCoun
     fs.writeFileSync(path.join(output,file),Buffer.from(jpg,'base64'),{flag:'wx'});
     report.push(...rows);
   }
-  fs.writeFileSync(path.join(output,'framing.json'),JSON.stringify({fps,songStart:start,opening,shots:report},null,2),{flag:'wx'});
+  fs.writeFileSync(path.join(output,'framing.json'),JSON.stringify({fps,songStart:start,opening,followThrough,shots:report},null,2),{flag:'wx'});
   console.log(samples.length,'shots ·',Math.ceil(samples.length/6),'sheets ·',output);
 };

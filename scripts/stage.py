@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 import shutil
+from verification import opening_notes
 
 ASSETS = Path(__file__).resolve().parents[1]/"assets"
 # Keyed to masks in portrait.js, not to project-local copies of the actors.
@@ -40,6 +41,7 @@ def create(folder, source, info, raw):
     web = folder/"web"
     kit = web/"kit"
     kit.mkdir(parents=True, exist_ok=False)
+    shutil.copyfile(ASSETS/"pixel-mv.js", kit/"pixel-mv.js")
     for name in ("index.html", "story.js"):
         shutil.copyfile(ASSETS/"stage"/name, web/name)
     for name in ("ink", "cast", "portrait", "reel", "blocking"):
@@ -54,9 +56,9 @@ def create(folder, source, info, raw):
     if raw is not None:
         save(folder/"asr.json", raw)
     save(folder/"source.json", {"file": str(source), "bytes": source.stat().st_size})
-    info.update(version="3.4", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
+    info.update(version="3.5", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
                 stageArt=[], expectedContacts=[],
-                caption={"base": "#fffef7", "progress": "#ff665e", "outline": "#2d1e35"})
+                caption={"layout": "phrases", "base": "#fff9ee", "progress": "#ff796d", "outline": "#2d1e35"})
     # A timed rehearsal, deliberately free of locations or narrative from previous songs.
     cues = info["cues"]
     info["shots"] = [dict(start=t, scene="rehearse", label="角色试镜", size="中景")
@@ -90,6 +92,8 @@ def sync(info, folder):
     (web/"score.js").write_text(js, encoding="utf-8")
     pending = [i+1 for i,s in enumerate(shots) if s["scene"] == "rehearse"]
     rows = [f'# {info["title"]} · {len(shots)} 镜 · {info["duration"]:.3f} 秒', ""]
+    rows.extend(opening_notes(info))
+    rows.append("")
     if pending:
         rows.append(f"试镜占位 {len(pending)} 镜。用 web/story.js 编排本曲动作，在 web/timeline.json 更换 scene。")
         print(rows[-1])

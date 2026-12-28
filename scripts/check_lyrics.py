@@ -85,6 +85,18 @@ def movie_settings(info, path):
     return stream,fps,base,fill,border
 
 
+def wipe_end(cue, fps):
+    """Check through the fully sung line, stopping before an intentional fade."""
+    times = cue.get('times') or cue.get('estimatedWordTimes')
+    if cue.get('tailFade') and times:
+        last = math.ceil(cue['end']*fps-1e-7)-1
+        full = math.ceil(times[-1][1]*fps-1e-7)
+        # Stop at the first dimmed frame. Always include the fully sung glyph.
+        first_dim = max(full, math.floor(last-cue['tailFade']*fps+1e-7))+1
+        return min(cue['end'], first_dim/fps)
+    return cue['end']
+
+
 def inspect_movie(info, path):
     _,fps,base,fill,border = movie_settings(info,path)
     cmd = ['ffmpeg','-v','error','-xerror','-i',str(path),'-an','-vf',
@@ -102,7 +114,8 @@ def inspect_movie(info, path):
             for _ in range(a-pos):
                 movie.stdout.read(size)
             # Limit memory use even for a long held line.
-            indices = set(np.linspace(a,b-1,min(b-a,120),dtype=int))
+            until = frame(wipe_end(cue, fps))
+            indices = set(np.linspace(a,until-1,min(until-a,120),dtype=int))
             data = []
             for n in range(a,b):
                 raw = movie.stdout.read(size)
@@ -130,6 +143,9 @@ def inspect_glyphs(info, path, workspace):
     band = height//5
     cues = info['cues']
     job = dict(stage=info.get('castPack')=='stage',width=width,texts=[c['text'] for c in cues])
+    moving = info.get('caption', {}).get('layout') == 'phrases'
+    if moving:
+        job.update(phrases=cues, fps=fps)
     masks = json.loads(subprocess.check_output(
         ['node',Path(__file__).resolve().with_name('lyric_masks.cjs')],cwd=workspace,
         input=json.dumps(job).encode('utf-8')))
@@ -146,31 +162,39 @@ def inspect_glyphs(info, path, workspace):
             spans = line.get('times') or line.get('estimatedWordTimes')
             if not spans or len(spans)!=len(line['text']):
                 raise ValueError(f"第 {i} 句缺少逐字时间")
-            first,last = ceil(line['start']),ceil(line['end'])-1
-            glyphs, groups = [], []
-            for j,(ch,(a,b),indices) in enumerate(zip(line['text'],spans,letters),1):
+            first,last = ceil(line['start']),ceil(wipe_end(line,fps))-1
+            glyphs, groups, changes = [], [], {}
+            for j,(ch,(a,b),track) in enumerate(zip(line['text'],spans,letters),1):
                 if ch.isspace():
                     continue
+                indices = track[0][1] if moving else track
                 item = dict(cue=i,index=j,char=ch,start=a,end=b,pixels=len(indices),status='review')
                 result.append(item)
-                if min(last,ceil(b))<=max(first,math.floor(a*fps)-1) or len(indices)<6:
+                if (min(last,ceil(b))<=max(first,math.floor(a*fps)-1) or len(indices)<6
+                        or (moving and any(len(pixels)<6 for _,pixels in track))):
                     item['reason'] = '字形或可见帧不足'
                     continue
+                if moving:
+                    for f,pixels in track[1:]:
+                        changes.setdefault(f,[]).append((len(groups),pixels))
                 glyphs.append(item)
-                groups.append(indices)
+                groups.append(np.asarray(indices,dtype=np.int32))
             if not groups:
                 continue
             # One gather per frame. Keep watching completed letters until the
             # line disappears, even across a cut or a long instrumental pause.
-            mask = np.concatenate(groups)
-            sizes = np.array([len(g) for g in groups])
-            offsets = np.cumsum(sizes)-sizes
             shares, visibility = [], []
             while frame<=last:
                 raw = movie.stdout.read(size)
                 if len(raw)!=size:
                     raise ValueError(f"视频提前结束于第 {frame} 帧")
                 if frame>=first:
+                    if frame==first or frame in changes:
+                        for k,pixels in changes.get(frame,()):
+                            groups[k] = np.asarray(pixels,dtype=np.int32)
+                        mask = np.concatenate(groups)
+                        sizes = np.array([len(g) for g in groups])
+                        offsets = np.cumsum(sizes)-sizes
                     diff = np.frombuffer(raw,np.uint8).reshape(-1,3)[mask]-base
                     weights = (diff@step)/(step@step)
                     residual = diff-weights.clip(0,1)[:,None]*step

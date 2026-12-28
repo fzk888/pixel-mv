@@ -10,12 +10,42 @@ async function main() {
     const page = await browser.newPage();
     const flags = input.width===1920 ? '?export=1&studio2x=1' : '?export=1';
     await page.goto('data:text/html,%3Cmain%3E%3C/main%3E'+flags);
-    const scripts = input.stage ? ['stage/ink.js','stage/cast.js','stage/reel.js'] : ['pixel-mv.js'];
+    const scripts = input.stage && !input.phrases ? ['stage/ink.js','stage/cast.js','stage/reel.js'] : ['pixel-mv.js'];
     for (const file of scripts) await page.addScriptTag({path:path.join(__dirname,'../assets',file)});
-    const rows = await page.evaluate(async ({texts,width,stage})=>{
+    const rows = await page.evaluate(async ({texts,width,stage,phrases,fps})=>{
       const canvas = document.createElement('canvas');
       canvas.width=width; canvas.height=width*9/16;
       const g=canvas.getContext('2d',{willReadFrequently:true});
+      if(phrases){
+        // Emit a new mask only when the glyph moves. Never ask the renderer for
+        // expected colour progress: that is measured from the encoded movie.
+        const scale=width/960, top=canvas.height*4/5;
+        const frame=t=>Math.ceil(t*fps-1e-7);
+        g.textAlign='center';g.textBaseline='middle';
+        return phrases.map(cue=>{
+          const tracks=Array.from(cue.text,()=>[]), prev=[];
+          const first=frame(cue.start);
+          const stop=cue.lift?.length?frame(cue.end):first+1;
+          for(let f=first;f<Math.max(first+1,stop);f++){
+            const {cells,size}=PixelMV.phraseLayout(g,cue,f/fps);
+            for(const [i,{ch,x,y,w,zoom}] of cells.entries()){
+              if(!ch.trim()||prev[i]===y)continue;
+              prev[i]=y;
+              const l=Math.floor((x-w*.5)*scale)-3, u=Math.floor((y-size)*scale);
+              const dx=Math.ceil(w*scale)+6,dy=Math.ceil(size*2*scale);
+              g.clearRect(l,u,dx,dy);
+              g.save();g.translate(x*scale,y*scale);g.scale(zoom*scale,zoom*scale);
+              g.fillText(ch,0,0);g.restore();
+              const rgba=g.getImageData(l,u,dx,dy).data, indices=[];
+              for(let j=0;j<dx*dy;j++){
+                if(rgba[4*j+3]>225)indices.push((Math.floor(j/dx)+u-top)*width+l+j%dx);
+              }
+              tracks[i].push([f,indices])
+            }
+          }
+          return tracks
+        })
+      }
       const style={base:'#000000',outline:'#000000',progress:'#ffffff'};
       let duration=0;
       const lyrics=texts.map(text=>{

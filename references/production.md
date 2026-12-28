@@ -22,6 +22,7 @@
 - 背景分成天际、建筑、互动平面和前景，分层处理位移与遮挡。火焰驱动邻近光照、水滴激起波纹、窗外地标随车后退。多层有因果的变化比附加粒子更重要。不要把整幅人物图当橡皮片拉伸来做肢体动作。
 - 若用本地图片，推荐在项目内用 python -m http.server 8765 --bind 127.0.0.1，再把 --page 改为 http://127.0.0.1:8765/example.html，避免 file URL 跨源导致画布不可导出。使用完关闭本次启动的服务。
 
+<a id="playback"></a>
 ## 导出与检查
 
 在项目目录执行。以下 SKILL_DIR 换成当前技能目录绝对路径。导出器需要 Node 22.12+、项目可解析的 puppeteer-core、Chrome 或 Chromium，以及 PATH 中的 ffmpeg。可用 --chrome 指定浏览器。检查脚本需要 Python 3、ffmpeg、ffprobe。缺少依赖先找现有工程环境，必要时在项目内安装。使用新的输出文件名，输出位置需支持硬链接。
@@ -32,7 +33,10 @@ node "SKILL_DIR/scripts/render.cjs" --page index.html --audio song.flac --out re
 node "SKILL_DIR/scripts/render.cjs" --page index.html --audio song.flac --out deliver/final.mp4
 python "SKILL_DIR/scripts/review.py" deliver/final.mp4 review/overview --step 5 --decode
 python "SKILL_DIR/scripts/review.py" deliver/final.mp4 review/cut01 --start 44.5 --end 45.5 --step 0.05
+node "SKILL_DIR/scripts/playback.cjs" --video deliver/final.mp4 --out review/playback.json
 ```
+
+最后一条命令直接播放导出的 MP4。用 375 像素宽的浏览器静音、原速播放至片尾，报告文件的 SHA-256、实际显示宽度、是否结束、帧数、丢帧、损坏帧与中途等待位置。`dropWindows` 是浏览器两次进度通知之间的区间，供定位复看。丢帧也可能来自本机负载，先查对应时刻和完整解码。另行听原声、核对唱词与动作。只做了浏览器检查时，如实注明，实体手机和平台转码另验。
 
 - --audio 指向用户提供的本地素材，与画面同起点。局部导出传全曲音源和同一对时间，避免重复裁切。省略 --audio 输出无声。默认 1920×1080、30 fps，--width、--height、--fps 可调。逐帧通过管道编码，避免整曲 PNG 堆积。保留工程而非靠旧成片逐代转码。单改音轨时可直接复制视频流。
 - review.py 使用新目录。sheet 图从左到右、再从上到下，index.json 给出每张图的计划采样秒数。最后一行的空格为排版填充。可变帧率和非整帧时刻会有舍入。--decode 检查全长能否解码。脚本另报前十秒静音候选，仅作定位。

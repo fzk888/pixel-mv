@@ -7,6 +7,14 @@ button{font:inherit;color:inherit;background:#252f48;border:0;border-radius:7px;
 button:hover,button[aria-pressed=true]{background:#a6efdd;color:#142037}button:disabled{opacity:.5}input{flex:1;accent-color:#a6efdd}
 output{font-variant-numeric:tabular-nums}section{margin:18px 0;gap:16px;align-items:flex-start}figure{margin:0;min-width:0;position:relative;flex:1 1 min(380px,100%)}
 video,img{width:100%;display:block}video{aspect-ratio:16/9}figcaption{color:#bed2e4;font-size:13px;margin-top:6px;overflow-wrap:anywhere}
+#videos.phone figure{max-width:375px}
+.post{margin:0;flex:0 1 375px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px}
+body:has(.post) figcaption{display:none}
+@media(min-width:850px){
+  body:has(.post):has(#videos.phone){max-width:980px;display:grid;grid-template-columns:375px minmax(0,1fr);column-gap:40px}
+  body:has(.post) h1,body:has(.post) #status{grid-column:1/-1}
+  #videos.phone~#covers:has(.post){grid-column:2;grid-row:2/5;margin-top:0;align-content:flex-start}
+}
 #covers figure{flex:0 1 180px}#videos.grid figure:after{content:"";position:absolute;pointer-events:none;top:0;width:100%;aspect-ratio:16/9;background:linear-gradient(#fff6 1px,transparent 1px) 0 0/100% 5%}
 #status{color:#ffcd83}#videos:empty,#videos:empty+footer,nav:has(+ #videos:empty){display:none}
 nav label:not([hidden]){display:flex;align-items:center;gap:7px;cursor:pointer;min-height:36px}
@@ -14,15 +22,21 @@ nav label:not([hidden]){display:flex;align-items:center;gap:7px;cursor:pointer;m
 </style>
 <h1>版本对照</h1>
 <!--motion--><nav><button id="all">全片</button><!--ranges--><label hidden><input id="context" type="checkbox">连看本句和下句</label><!--timing--></nav>
-<section id="videos"><!--videos--></section>
-<footer><button id="play">播放</button><button id="slow">半速</button><button id="grid">占高线 5%</button>
+<section id="videos" <!--phone-->><!--videos--></section>
+<footer><button id="play">播放</button><button id="sound">带声</button><button id="phone">手机宽度</button>
+<button id="slow">半速</button><button id="grid">占高线 5%</button>
 <input aria-label="播放位置" type="range" step=".001" min="0" value="0"><output></output></footer>
 <p id="status" role="status"></p>
 <section id="covers"><!--covers--></section>
 <script>
 const $=s=>document.querySelector(s), videos=[...document.querySelectorAll('video')], main=videos.at(-1);
 if(main){
-  main.muted=false;
+  const phone=$('#phone'), sound=$('#sound'), layout=$('#videos').classList;
+  main.muted=layout.contains('phone');
+  phone.setAttribute('aria-pressed',main.muted);
+  sound.setAttribute('aria-pressed',!main.muted);
+  phone.onclick=()=>phone.setAttribute('aria-pressed',layout.toggle('phone'));
+  sound.onclick=()=>{main.muted=!main.muted;sound.setAttribute('aria-pressed',!main.muted)};
   const seek=$('footer input'),play=$('#play'),buttons=[...document.querySelectorAll('nav button')],context=$('#context');
   let start=0,end=0,limit=0,playing=false;
   function position(t){

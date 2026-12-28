@@ -5,10 +5,10 @@ const { pathToFileURL } = require('node:url');
 const { spawn } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { once } = require('node:events');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { parseArgs } = require('node:util');
 
-const keys = ['page', 'out', 'audio', 'from', 'to', 'fps', 'width', 'height', 'chrome', 'audio-mode', 'trace', 'framing'];
+const keys = ['page', 'out', 'audio', 'from', 'to', 'fps', 'width', 'height', 'chrome', 'audio-mode', 'trace', 'framing', 'stamps', 'probe-timeline'];
 const { values: args } = parseArgs({ options: {
   cover: {type:'boolean'},
   ...Object.fromEntries(keys.map(key => [key, {type:'string'}]))
@@ -28,7 +28,8 @@ async function main() {
   }
   const pageUrl = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(args.page)
     ? args.page : pathToFileURL(path.resolve(args.page)).href;
-  const browser = await require('./browser.cjs')(args.chrome);
+  // GPU blending varies by one color level across runs on some machines.
+  const browser = await require('./browser.cjs')(args.chrome, args.stamps ? ['--disable-accelerated-2d-canvas'] : []);
   let ff;
   try {
     const page = await browser.newPage();
@@ -92,19 +93,39 @@ async function main() {
     ff = spawn('ffmpeg',options,{stdio:['pipe','ignore','inherit']});
     const done = once(ff, 'close');
     const traces = [];
+    // Hash the actual lossless inputs. Motion compensation can change later MP4
+    // pixels even when both takes have already returned to the same drawing.
+    const proof = {start, end, fps, width, frames:[], probes:{}};
+    const stamp = png => createHash('sha256').update(png).digest('hex');
+    const probes = new Set();
+    if (args['probe-timeline'] && duration > 8) {
+      // Sample each later shot in the previews. Check the same frames in the full export.
+      const {shots} = JSON.parse(fs.readFileSync(args['probe-timeline'],'utf8').replace(/^\uFEFF/,''));
+      for (const shot of shots) {
+        const a = Math.max(8*fps,Math.ceil(shot.start*fps-1e-7));
+        const b = Math.ceil(shot.end*fps-1e-7);
+        if (a<b) probes.add(a).add(Math.floor((a+b)/2)).add(b-1);
+      }
+    }
+    async function draw(t, audit) {
+      if (pageError) throw pageError;
+      const result = await page.evaluate(async ({t, width, height, audit}) => {
+        await window.mv.render(t);
+        const c = document.querySelector('#video');
+        if (!c || !c.width || c.width * height !== width * c.height) throw Error('Canvas missing or aspect ratio mismatch');
+        return {png:c.toDataURL('image/png').split(',')[1],trace:audit?(window.mv.audit??window.mv.trace):null};
+      }, {t, width, height, audit});
+      if (pageError) throw pageError;
+      if (audit) traces.push(result.trace);
+      return Buffer.from(result.png, 'base64');
+    }
     async function* frames() {
       let progressAt = 0;
       for (let i = 0; i < frameCount; i++) {
-        if (pageError) throw pageError;
-        const {png,trace} = await page.evaluate(async ({t, width, height, audit}) => {
-          await window.mv.render(t);
-          const c = document.querySelector('#video');
-          if (!c || !c.width || c.width * height !== width * c.height) throw Error('Canvas missing or aspect ratio mismatch');
-          return {png:c.toDataURL('image/png').split(',')[1],trace:audit?(window.mv.audit??window.mv.trace):null};
-        }, {t: timeAt(i), width, height, audit:!!args.trace});
-        if (args.trace) traces.push(trace);
-        if (pageError) throw pageError;
-        yield Buffer.from(png, 'base64');
+        const png = await draw(timeAt(i), !!args.trace);
+        if (args.stamps && i < 8*fps) proof.frames.push(stamp(png));
+        else if (probes.has(i)) proof.probes[i] = stamp(png);
+        yield png;
         if (Date.now() >= progressAt || i + 1 === frameCount) {
           console.log((i + 1) + '/' + frameCount);
           progressAt = Date.now() + 15000;
@@ -113,6 +134,12 @@ async function main() {
     }
     const [, [status]] = await Promise.all([pipeline(frames(), ff.stdin), done]);
     if (status !== 0) throw Error('Encoder exit ' + status);
+    if (args.stamps) {
+      // A shared script can change a later scene without changing its timeline.
+      // Sample those shots without encoding the rest of a rejected version.
+      for (const n of probes) if (n>=frameCount) proof.probes[n] = stamp(await draw(timeAt(n),false));
+      fs.writeFileSync(args.stamps,JSON.stringify(proof),{flag:'wx'});
+    }
     if (args.trace) fs.writeFileSync(args.trace,JSON.stringify(traces),{flag:'wx'});
     fs.linkSync(tmp, output);
     console.log(output, frameCount, 'frames');

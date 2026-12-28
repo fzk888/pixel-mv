@@ -1,4 +1,4 @@
-"""Pixel MV 3.7: build an editable project, preview, export and inspect it."""
+"""Pixel MV 3.8: build an editable project, preview, export and inspect it."""
 import argparse
 from collections import Counter
 from functools import partial
@@ -21,7 +21,7 @@ import hd
 import stage
 import y2k
 import winter
-from verification import compare_audio, opening_notes, storyboard
+from verification import compare_audio, digest, opening_notes, source_record, storyboard
 from rhythm import check_rhythm
 from song import align, analyse, decode, lyrics, recognize, transcript
 
@@ -94,7 +94,7 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     for name in ["pixel-mv.js", "custom.js", "stage.js", "studio.js"]:
         shutil.copy2(assets/name, web/name)
     html = (assets/"index.html").read_text(encoding="utf-8")
-    info.update(version="3.7", style=style, castPack=cast if legacy else "hd")
+    info.update(version="3.8", style=style, castPack=cast if legacy else "hd")
     if legacy:
         if any(k in cue for cue in info["cues"] for k in PHRASE_KEYS):
             print("原版像素沿用固定字幕。新工程保留字时，省略词组间距、轻抬和淡出。")
@@ -166,7 +166,7 @@ def make_project(folder, source, info, style, raw=None, *, legacy=False):
     if style != "y2k":
         info.pop("wardrobe", None)
     (web/"index.html").write_text(html, encoding="utf-8")
-    save(folder/"source.json", {"file":str(source), "bytes":source.stat().st_size})
+    save(folder/"source.json", source_record(source))
     if raw is not None:
         save(folder/"asr.json", raw)
     save(web/"timeline.json", info)
@@ -264,7 +264,7 @@ def inspect(info, folder, fps=30):
             f'{len(shots)} 镜 · {len(set(s["action"] for s in shots))} 种动作 · {dict(sizes)}',
             f'高光候选（秒） {heroes}', f'字幕来源 {info["method"]} · {len(cues)} 句 · {len(timings)} 句含估时',
             f'模式 {stats["mode"]} · 每秒 {stats["shotsPerSecond"]} 镜 · 卡点 {stats["beatShots"]} 镜 · 硬切 {stats["hardCuts"]} 次']
-    rows.extend(opening_notes(info))
+    rows.extend(opening_notes(info, folder))
     if stats.get("beatCuts"):
         peaks = "未检测到重音峰值" if stats["nearAccent"] is None else f'距音频峰值 65 ms 内 {stats["nearAccent"]}/{stats["beatCuts"]} 次'
         rows.append(f'最大网格偏差 {stats["maxGridErrorMs"]} ms · {peaks}')
@@ -468,6 +468,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--project", required=True, type=Path)
     p.add_argument("--final", action="store_true",help="Check unresolved shot flags before a full delivery export")
+    p.add_argument("--opening-proof", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--audio", type=Path)
     p.add_argument("--title")
     p.add_argument("--direction", type=Path, help="Per-lyric acting and prop design JSON for a new HD project")
@@ -543,8 +544,10 @@ def main():
             p.error("Reuse the source timeline without analysis options.")
         source_info = json.loads((base/"source.json").read_text(encoding="utf-8"))
         source = (args.audio or Path(source_info["file"])).resolve()
-        if not (args.resume and (args.cover or args.framing)) and source.stat().st_size != source_info["bytes"]:
-            p.error("Audio size changed. Use the same recording or start a new project.")
+        if not (args.resume and (args.cover or args.framing)):
+            if source.stat().st_size != source_info["bytes"] or (
+                    source_info.get("sha256") and digest(source) != source_info["sha256"]):
+                p.error("音源内容与建工程时不同。请用原文件，换录音需另建工程。")
         info = json.loads((base/"web/timeline.json").read_text(encoding="utf-8-sig"))
         if args.restyle_from and info.get("castPack") == "stage":
             p.error("Custom scene functions live in story.js. Start a new stage project or edit the scene art.")
@@ -620,8 +623,12 @@ def main():
         if args.chrome:
             command += ["--chrome",args.chrome]
         trace = None
+        proof = None
         with tempfile.TemporaryDirectory(dir=folder) as scratch:
             frames = Path(scratch)/"frames.json"
+            stamps = Path(scratch)/"stamps.json"
+            if args.opening_proof or (args.final and (folder/"opening-choice.json").exists()):
+                command += ["--stamps",str(stamps),"--probe-timeline",str(web/"timeline.json")]
             if info.get("castPack") in ("hd", "stage") and not (args.cover or args.framing):
                 command += ["--trace",str(frames)]
             threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -629,6 +636,8 @@ def main():
                 subprocess.run(command, cwd=folder, check=True)
                 if frames.is_file():
                     trace=json.loads(frames.read_text(encoding="utf-8"))
+                if stamps.is_file():
+                    proof=json.loads(stamps.read_text(encoding="utf-8"))
             finally:
                 server.shutdown()
     if args.cover or args.framing:
@@ -638,6 +647,12 @@ def main():
     subprocess.run([sys.executable, str(ROOT/"scripts"/"review.py"), str(output), str(review),
                     "--step", step, "--decode"], check=True)
     audit_video(output,review,info,args.start,end,args.fps,source,copy)
+    if proof is not None:
+        if args.opening_proof:
+            save(review/"opening.json", proof)
+        else:
+            from opening import check_final
+            check_final(folder, review, info, source, proof)
     if custom and trace is not None:
         stage.review(review,trace,args.start,args.fps,info.get("expectedContacts", ()),video=output)
     elif trace is not None:

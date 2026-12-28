@@ -66,6 +66,8 @@ def main():
     p.add_argument('out', type=Path)
     p.add_argument('media', type=Path, nargs='+', help='MP4 files followed by optional covers. Last MP4 is the reference clock.')
     p.add_argument('--range', nargs=3, action='append', default=[], metavar=('NAME','START','END'))
+    p.add_argument('--phone', action='store_true', help='Start the HTML player muted at up to 375px per video')
+    p.add_argument('--post', type=Path, metavar='CAPTION', help='Review one MP4, its 3:4 cover and a UTF-8 post together')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--at', nargs='+', type=float, metavar='SECONDS', help='Compare MP4 frames at these clip times in a new JPG')
     mode.add_argument('--phrase', nargs=2, metavar=('TIMELINE','TEXT'),
@@ -75,6 +77,20 @@ def main():
     args = p.parse_args()
     out = args.out.resolve()
     jpg = out.suffix.lower() in ('.jpg','.jpeg')
+    caption = ''
+    if args.post:
+        if (out.suffix.lower() != '.html' or args.at or args.phrase or args.motion or len(args.media)!=2
+                or args.media[0].suffix.lower()!='.mp4' or args.media[1].suffix.lower() not in ('.png','.jpg','.jpeg','.webp')):
+            p.error('使用 新文件.html 成片.mp4 封面.png --post 文案.txt')
+        caption = args.post.read_text(encoding='utf-8-sig').strip()
+        if not caption:
+            p.error('发布文案为空')
+        size = json.loads(subprocess.check_output([
+            'ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height',
+            '-of','json',str(args.media[1].resolve(strict=True))]))['streams'][0]
+        if size['width']*4 != size['height']*3:
+            p.error(f"请检查 3:4 封面，当前 {size['width']}×{size['height']}")
+        args.phone = True
     if args.at or args.phrase:
         if any(not v.is_file() or v.suffix.lower()!='.mp4' for v in args.media):
             p.error('Use local MP4 files for --at or --phrase')
@@ -169,6 +185,10 @@ def main():
         tip = '按最后一版列出局部运动较少的镜头，点选后连看前后动作。' if report['focus'] else '可跟踪的同镜样本不足。'
         motion_note = f"<p>镜内比较了 {report['samples']} 个时间段。{tip}</p>"
     page = (Path(__file__).resolve().parents[1]/'assets'/'compare.html').read_text(encoding='utf-8')
+    page = page.replace('<!--phone-->', 'class="phone"' if args.phone else '')
+    if args.post:
+        page = page.replace('版本对照', '发布预览')
+        covers.append('<p class="post">'+html.escape(caption)+'</p>')
     page = page.replace('<!--motion-->',motion_note).replace('<!--timing-->',timing_note)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open('x', encoding='utf-8') as f:

@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import design
 import prop_library
-from verification import opening_notes
+from verification import opening_notes, source_record
 
 ASSETS = Path(__file__).resolve().parents[1]/"assets"
 # Keyed to masks in portrait.js, not to project-local copies of the actors.
@@ -57,8 +57,8 @@ def create(folder, source, info, raw):
     (web/"spectrum.json").write_text(json.dumps(info.pop("spectrum"), separators=(",", ":")), encoding="utf-8")
     if raw is not None:
         save(folder/"asr.json", raw)
-    save(folder/"source.json", {"file": str(source), "bytes": source.stat().st_size})
-    info.update(version="3.7", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
+    save(folder/"source.json", source_record(source))
+    info.update(version="3.8", castPack="stage", style="stage", visualLoop=False, titleDuration=0,
                 stageArt=[], expectedContacts=[],
                 caption={"layout": "phrases", "base": "#fff9ee", "progress": "#ff796d", "outline": "#2d1e35"})
     # A timed rehearsal, deliberately free of locations or narrative from previous songs.
@@ -100,7 +100,8 @@ def sync(info, folder):
     (web/"score.js").write_text(js, encoding="utf-8")
     pending = [i+1 for i,s in enumerate(shots) if s["scene"] == "rehearse"]
     rows = [f'# {info["title"]} · {len(shots)} 镜 · {info["duration"]:.3f} 秒', ""]
-    rows.extend(opening_notes(info))
+    rows.extend(opening_notes(info, folder))
+    rows.append("做竖封面时另画 web/story.js 的 cover()，核对成片中的服装、道具与握法。默认试镜图仅供排版。")
     rows+=design.summary(info,models)+["","## 镜头表",""]
     if pending:
         rows.append(f"试镜占位 {len(pending)} 镜。用 web/story.js 编排本曲动作，在 web/timeline.json 更换 scene。")

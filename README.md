@@ -1,6 +1,6 @@
 <div align="center">
 
-# Pixel MV 3.7 · 像素歌词 MV
+# Pixel MV 3.8 · 像素歌词 MV
 
 听见一句歌词，先想象它该怎么演。缺少的角色、表情、动作和道具按歌补画，换镜时把刚才的动作接下去。
 
@@ -12,9 +12,22 @@
 
 </div>
 
-把本地音频交给 Codex，输入 **“用 $pixel-mv 做这首歌，歌词唱到什么，画面就演什么。副歌多切画面，人物动作接着上一镜。逐字变红，再做一张同款封面。”** 有参考片、LRC、逐字稿或定稿人物时一起提供。
+把本地音频交给 Codex，输入 **“用 $pixel-mv 做这首歌。歌词唱到什么，画面就演什么，副歌多切画面，逐字变红。你自己选开头、复看并修改，最后给我成片、封面和文案。”** 有参考片、LRC、逐字稿或定稿人物时一起提供。
 
-## 3.7 · 同一句再唱，画面多说了什么
+## 3.8 · 前两秒看懂了什么，下一拍还想看什么
+
+同一份礼物，先让观众看见两只手慢慢靠近，还是切到特写时已经接住？新歌制作时，Codex 会实际导出两个开场，保持原声、字时与后段一致，先静音小屏看，再带声原速看。比较动作和回应后，只把入选版做完全片。短于 8 秒的片段看到片尾。继续旧工程或局部改片仍按约定范围。
+
+| 环节 | 实际怎么用 |
+| --- | --- |
+| [两版开场](references/opening.md) | 高清和自绘都用 `opening.py` 保存工程与实片。逐帧核对允许改动的范围，后段按镜抽查。回看 0–2、1–3、3–5、5–8 秒 |
+| [选版与返修](references/acceptance.md) | 记下第一次能看清的时刻和选择理由。两版都不理想就重排。恢复到新目录，正式导出时检查开场和后段样本有无变化 |
+| [发布预览](references/art-direction.md#post) | `compare.py --post` 合看成片、3:4 封面与短文案。小图能读到情绪，答案留在片里 |
+| [发布后复盘](references/acceptance.md#feedback) | `feedback.py` 读取本地 CSV，对照第 1 到第 2 秒的留存降幅，分别看后续留存、分享、评论和封面点击。没有数据的项目保留为未验证 |
+
+预览、判断记录和复盘留在工作区。工具不会自动发布作品。开头是否更能留住观众，仍需由发布后的可比数据检验。
+
+## 同一句再唱，画面多说了什么
 
 可以直接说，**“第一次听像句玩笑，第二次才看出他在紧张。让队友也有反应，别在封面上提前说破。做完把两次唱到这里的画面排在一起看。”**
 
@@ -91,7 +104,7 @@
 
 [复现这组分镜](#demo) · [对照两版相同时间的画面](references/performance.md#framing) · [让自绘人物也能检查握点](references/hd.md#poses)
 
-| 你想做的事 | 3.7 怎么做 |
+| 你想做的事 | 怎么做 |
 | --- | --- |
 | 一首新歌，一套新画面 | 默认用高清角色。五种画风共用角色和画笔，按本次歌词选景、光线与道具。按需重绘，原版像素人物与专用场面可加 `--legacy` |
 | 同一句切几镜 | 把切点与表演起点分开。换机位后人物继续伸手、接住、松开，画面可以从手机、信封或星星展开 |
@@ -212,7 +225,7 @@ git clone https://github.com/fzk888/pixel-mv.git "$HOME/.agents/skills/pixel-mv"
 ```powershell
 $skill = "$HOME/.agents/skills/pixel-mv"
 python "$skill/scripts/setup.py" ./studio
-& ./studio/.venv/Scripts/python.exe "$skill/scripts/mv.py" --project ./studio/song --audio "./song.flac" --title "歌名" --language zh
+& ./studio/.venv/Scripts/python.exe "$skill/scripts/mv.py" --project ./studio/song --audio "./song.flac" --title "歌名" --language zh --plan-only
 ```
 
 macOS / Linux 在终端运行以下命令。
@@ -220,10 +233,10 @@ macOS / Linux 在终端运行以下命令。
 ```sh
 skill="$HOME/.agents/skills/pixel-mv"
 python3 "$skill/scripts/setup.py" ./studio
-./studio/.venv/bin/python "$skill/scripts/mv.py" --project ./studio/song --audio "./song.flac" --title "歌名" --language zh
+./studio/.venv/bin/python "$skill/scripts/mv.py" --project ./studio/song --audio "./song.flac" --title "歌名" --language zh --plan-only
 ```
 
-打开 `studio/song/draft.mp4` 看初稿，查看 `review.md` 找到疑似漏词或重复构图，编辑 `web/timeline.json` 与 `web/custom.js` 后用 `--resume --out 新文件.mp4` 重渲染。第一次排分镜可加 `--plan-only`。准备交付时先用 `--resume --final --plan-only` 复核，再用 `--resume --final --out 新文件.mp4` 导出。更多参数、离线模型、指定片段和新增动作见 [运行手册](references/studio.md)。
+打开 `studio/song/review.md` 找到疑似漏词或重复构图，编辑 `web/timeline.json` 与本曲画笔。按[实片选版步骤](references/opening.md)导出 A、B，比较并选用。之后在入选工程用 `--resume --final --plan-only` 复核，再用 `--resume --final --out 新文件.mp4` 导出。只想看自动初稿时，在原工程执行 `--resume` 打开生成的 `draft.mp4`。更多参数、离线模型、指定片段和新增动作见[运行手册](references/studio.md)。
 
 <a id="demo"></a>
 ## 复现 3.2 无声演示

@@ -1,4 +1,5 @@
 """Check lossy encodes and create an indexed shot-by-shot visual review."""
+import hashlib
 import json
 import subprocess
 
@@ -7,7 +8,26 @@ import numpy as np
 from song import decode, RATE
 
 
-def opening_notes(info):
+def digest(path):
+    sha = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+
+def source_record(path):
+    return {"file": str(path), "bytes": path.stat().st_size, "sha256": digest(path)}
+
+
+def opening_windows(duration):
+    for start, stop, focus in [(0, 2, "主体和第一处变化"), (1, 3, "变化后的回应"),
+                               (3, 5, "结果与悬念"), (5, 8, "下一拍的承接")]:
+        if start < duration:
+            yield start, min(stop, duration), focus
+
+
+def opening_notes(info, folder):
     """Keep review windows separate from editing decisions, including very short excerpts."""
     rows = []
     if info["cues"]:
@@ -15,10 +35,11 @@ def opening_notes(info):
         times = first.get("times") or first.get("estimatedWordTimes")
         source = "字时" if first.get("times") else "估时" if times else "行起点"
         rows.append(f'首句{source} {(times[0][0] if times else first["start"]):.3f}s')
-    for start, stop, focus in [(0, 2, "焦点与变化"), (2, 5, "回应与结果"), (5, 8, "下一拍的承接")]:
-        end = min(stop, info["duration"])
-        if start >= end:
-            break
+    if (folder/"opening-choice.json").is_file():
+        rows.append("选版依据另存于 [opening.md](opening.md)。正式导出查看 opening-check.json。")
+    else:
+        rows.append("新歌先用 scripts/opening.py 实做两版。静音小屏看动作，再带声看落点，判断另存。局部修改按原范围。")
+    for start, end, focus in opening_windows(info["duration"]):
         cuts = [f'{s["start"]:.3f}s' for s in info["shots"][1:] if start <= s["start"] < end]
         rows.append(f'- {start}–{end:g} 秒 · {focus} · 切点 ' + ("、".join(cuts) or "无"))
     return rows

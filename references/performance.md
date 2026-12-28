@@ -70,6 +70,8 @@
 
 ## 本地对照
 
+新歌开场用[两版实测](opening.md)先锁定条件。普通多版和旧片局部可用下列命令。HTML 加 `--phone` 时按每支最多 375 像素宽静音开始。点「带声」只听最后一版音轨，对照前自行确认同源。一起查封面文案见[发布预览](art-direction.md#post)。
+
 ```powershell
 & $py "$skill/scripts/compare.py" ./studio/对照.html ./studio/原版.mp4 ./studio/新版.mp4 ./studio/封面.png --range 交接 2 4
 & $py "$skill/scripts/compare.py" ./studio/对照.jpg ./studio/原版.mp4 ./studio/新版.mp4 --at 2.4 3.1 3.8

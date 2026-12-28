@@ -293,18 +293,29 @@ window.PixelHD = (() => {
     let pen=-width/2;
     const chars=Array.from(text), letters=chars.map((ch,i)=>{
       const w=g.measureText(ch).width, u=unit(progress*2.45-i/chars.length*.87);
-      const x=pen+w/2, z=-maxH*1.43*(1-u)**3+.062*maxH*sinPI(u*2);
+      // Grow inside the title band. A falling glyph can peek through the top
+      // edge before its cue, especially after a long title has been fitted.
+      const x=pen+w/2, z=maxH*(.12*(1-u)-.04*sinPI(u));
       pen+=w;
-      return {ch,x,z};
+      return {ch,x,z,scale:1-(1-u)**3+.045*sinPI(u)};
     });
+    function drawLetters(stroke,dy=0){
+      for(const {ch,x,z,scale} of letters){
+        if(scale<=0)continue;
+        g.save();g.translate(x,z);g.scale(scale,scale);
+        if(stroke)g.strokeText(ch,0,dy*maxH);
+        else g.fillText(ch,0,0);
+        g.restore();
+      }
+    }
     const grad=g.createLinearGradient(0,-maxH*.46,0,maxH*.38);
     grad.addColorStop(0,'#fffef4');grad.addColorStop(.5,'#fff8c9');grad.addColorStop(1,fill);
     for(const [dy,w,color] of [[.091,.235,edge],[.067,.165,shade],[0,.13,edge],[0,.035,grad]]){
       g.strokeStyle=color;g.lineWidth=maxH*w;
-      for(const {ch,x,z} of letters)g.strokeText(ch,x,z+dy*maxH);
+      drawLetters(true,dy);
     }
     g.fillStyle=grad;
-    for(const {ch,x,z} of letters)g.fillText(ch,x,z);
+    drawLetters(false);
     g.restore();
     function sinPI(v){return Math.sin(v*Math.PI)}
   }

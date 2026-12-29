@@ -53,7 +53,7 @@ $work = "./studio/song"
 
 ## 只做入选版的全片
 
-`--out` 使用新工程目录。入选内容从对应快照恢复，不会覆盖仍在编辑的工作工程。之后把新目录当作主工程，继续打磨后段。手工判断保存在 `opening.md`，刷新 `review.md` 时仍保留。工作工程和预览在本轮复验前一起保留。
+`--out` 使用新工程目录。入选内容从对应快照恢复，不会覆盖仍在编辑的工作工程。之后把新目录当作主工程，继续打磨后段。手工判断保存在 `opening.md`，刷新 `review.md` 时仍保留。全片复验前保留工作工程与预览。复验通过后确认音源、代码和选版记录独立可用，按[收尾清理](acceptance.md#cleanup)回收本次候选与对照，不动其他轮次。
 
 ```powershell
 & $py "$skill/scripts/mv.py" --project ./studio/chosen --resume --final --plan-only

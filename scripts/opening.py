@@ -229,8 +229,9 @@ def select(args, root, pair):
         folder.mkdir(parents=True, exist_ok=False)
         copy_project(root/args.pick, folder)
         notes = (pair/"notes.md").read_text(encoding="utf-8-sig").strip()
-        notes = notes.replace("(compare.html)", f"({(pair/'compare.html').as_uri()})")
-        notes = notes.replace("(moments.jpg)", f"({(pair/'moments.jpg').as_uri()})")
+        # The chosen project outlives the temporary comparison media.
+        notes = notes.replace("[原速实片](compare.html)", "原速实片")
+        notes = notes.replace("[同秒取帧](moments.jpg)", "同秒取帧")
         (folder/"opening.md").write_text(notes+"\n\n"+decision, encoding="utf-8")
         write(folder/"opening-choice.json", dict(pick=args.pick, source=winner["source"], cues=cues(timeline),
                                                   proof=winner["proof"], experiment=report["idea"]))

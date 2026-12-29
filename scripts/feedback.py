@@ -97,7 +97,7 @@ def review(args):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("csv", type=Path)
-    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--out", type=Path, help="显式另存到新文件。默认只显示结果")
     p.add_argument("--window", required=True, help="实际采集时窗、口径和可比条件")
     p.add_argument("--idea", required=True, help="从本次选版记录中取一项要检验的改动")
     p.add_argument("--rows", nargs="+", type=int, help="可比作品的序号，含本次作品，从 1 开始")
@@ -105,6 +105,9 @@ def main():
     args = p.parse_args()
     try:
         report = review(args)
+        if args.out is None:
+            print(report, end="")
+            return
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with args.out.open("x",encoding="utf-8") as f:
             f.write(report)

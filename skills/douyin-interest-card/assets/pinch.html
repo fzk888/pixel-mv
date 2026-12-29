@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>雪日糖铺 · 捏糖练习台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at top,#fffdf4,#f3ebd7);color:#163f46;font:15px/1.5 system-ui,sans-serif}
+main{width:min(100%,440px);padding:20px 17px}
+header,nav,footer,label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+small{display:block;color:#b53b29;letter-spacing:3px;font-size:12px;font-weight:700}
+h1{font-size:29px;letter-spacing:1px;margin:2px 0 0}
+button{border:none;border-radius:26px;background:#fffaf0;color:inherit;font:inherit;font-weight:bold;padding:11px 17px;cursor:pointer;box-shadow:0 2px 0 #163f4622;touch-action:manipulation}
+button:active{transform:translateY(1px)}
+header button{font-size:13px;padding:8px 13px}
+canvas{display:block;width:min(90%,48svh);margin:16px auto 0;aspect-ratio:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;border-radius:9%;box-shadow:0 10px 24px #1347511a}
+body.full canvas{width:min(100%,59svh);touch-action:none;cursor:grab}
+body.full canvas:active{cursor:grabbing}
+body.full main{width:min(100%,560px);padding-inline:10px}
+p{font-weight:bold;margin:16px 0;text-align:center;min-height:1.6em}
+#mode{flex:1;background:#b83b25;color:white}
+label{margin-top:18px;font-size:14px}
+input{flex:1;min-width:48px;accent-color:#137777}
+output{font-variant-numeric:tabular-nums}
+footer{font-size:12px;color:#547075;margin-top:14px}
+[hidden]{display:none}
+</style>
+<main>
+<header><div><small>雪 日 糖 铺</small><h1>捏一串冰糖</h1></div><button id="audio" aria-pressed="false">开启声音</button></header>
+<canvas width="800" height="800" aria-label="三颗糖葫芦，轻点裂开，原处再点爆汁"></canvas>
+<p id="hint" aria-live="polite"></p>
+<nav><button id="reset">再来一串</button><button id="mode">放大接着捏</button></nav>
+<label hidden>按住破壳<input type="range" min="80" max="480" step="20" value="220"><output>220 ms</output></label>
+<footer><span id="count"></span><span>离线练习 · 不连接抖音</span></footer>
+</main>
+<script>
+'use strict';
+const get=s=>document.querySelector(s), canvas=get('canvas'), c=canvas.getContext('2d');
+const hint=get('#hint'), slider=get('input'), mode=get('#mode');
+const fingers=new Map(), clamp=x=>Math.max(19,Math.min(381,x));
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+let full=false, sound=false, context, fruits, drops, sparks, frame, last, bridge;
+c.scale(2,2);
+function init(){
+  fingers.clear(); bridge=null; sparks=[]; drops=[];
+  fruits=[{x:274,y:91},{x:202,y:191},{x:130,y:291}].map(p=>({...p,state:0}));
+  paint(); describe();
+}
+function describe(){
+  const n=fruits.filter(b=>b.state===2).length;
+  get('#count').textContent='已捏开 '+n+' / 3';
+  hint.textContent=n===3?(full?'把果酱推到角落，双指拉开试试':'整串拿下！放大后能揉果酱'):
+    full?'按住顺着竹签滑，双指拉果酱':fruits.some(b=>b.state===1)?'原处再点一下，看看里面藏了什么':'轻点一颗糖，先试试它的脆壳';
+}
+function circle(x,y,r,paint){
+  c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fillStyle=paint; c.fill();
+}
+function line(x,y,X,Y,w,color){
+  c.strokeStyle=color; c.lineWidth=w; c.lineCap='round';
+  c.beginPath(); c.moveTo(x,y); c.lineTo(X,Y); c.stroke();
+}
+function shade(x,y,r,colors){
+  const g=c.createRadialGradient(x-r*.38,y-r*.48,0,x,y,r);
+  colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));
+  return g;
+}
+// Build a continuous edge from the density of nearby droplets.
+const layer=document.createElement('canvas');
+layer.width=layer.height=200;
+const liquid=layer.getContext('2d'), field=new Float32Array(200*200);
+const bitmap=liquid.createImageData(200,200);
+function juice(){
+  if(!drops.length)return;
+  field.fill(0);
+  for(const d of drops){
+    const x=d.x/2,y=d.y/2,r=d.r*.83;
+    for(let j=Math.max(0,Math.floor(y-r));j<=Math.min(199,y+r);j++)
+      for(let i=Math.max(0,Math.floor(x-r));i<=Math.min(199,x+r);i++){
+        const q=1-((i-x)**2+(j-y)**2)/(r*r);
+        if(q>0)field[j*200+i]+=q*q;
+      }
+  }
+  const data=bitmap.data;
+  for(let i=0;i<field.length;i++){
+    const v=field[i],k=i*4;
+    data[k+3]=(v-.28)*700;
+    if(v<.28)continue;
+    const slope=(field[i+201]||0)-(field[i-201]||0);
+    const gloss=Math.max(0,slope*1.4)*Math.exp(-Math.abs(v-1.3));
+    data[k]=186+Math.min(v,3)*13+gloss*70;
+    data[k+1]=13+v*3+gloss*132;
+    data[k+2]=29+v*2+gloss*90;
+  }
+  liquid.putImageData(bitmap,0,0);
+  if(bridge){
+    const {a,b,w}=bridge;
+    line(a.x,a.y,b.x,b.y,w,'#cb1e27');
+    line(a.x,a.y-1,b.x,b.y-1,w*.25,'#ff906d');
+  }
+  c.drawImage(layer,0,0,400,400);
+  for(const d of drops)circle(d.x-3,d.y-4,1.2,'#ffdf9e80');
+}
+function paint(){
+  const bg=c.createLinearGradient(0,0,200,400);
+  bg.addColorStop(0,'#b1dedd'); bg.addColorStop(1,'#76b6bd');
+  c.fillStyle=bg; c.fillRect(0,0,400,400);
+  for(let j=0;j<11;j++)for(let i=0;i<11;i++)
+    if((i+j)%2)c.fillStyle='#FFFFFF1C',c.fillRect(i*40,j*40,40,40);
+  c.save();
+  c.beginPath();c.roundRect(9,9,382,382,28);c.clip();
+  c.fillStyle='#ecfffe50';c.fill();c.strokeStyle='#ffffffaf';c.lineWidth=9;c.stroke();
+  for(let i=24;i<380;i+=6)for(const j of [19,375])line(i,j,i+1,j+6,2,'#ffffff78');
+  for(let i=1;i<49;i++)circle(18+i*73%366,31+i*i*61%335,1+i%3*.45,'#fff9');
+  line(74,371,310,43,10,'#734e3466');line(74,368,310,40,9,'#b37739');line(73,366,309,38,5,'#f6d68d');
+  juice();
+  for(const b of fruits){
+    if(b.state===2)continue;
+    const {x,y}=b;
+    circle(x+3,y+8,60,'#13576536');
+    circle(x,y,61,shade(x,y,61,['#ffffce','#ffb04b','#cd6722','#fff0b0']));
+    circle(x,y,57,shade(x,y,57,['#ff9560','#fd4624','#cc0d19','#8f1020','#e52b18']));
+    c.beginPath();c.ellipse(x-23,y-32,20,7,-.57,0,Math.PI*2);c.fillStyle='#fff9dcbd';c.fill();
+    circle(x-41,y-12,4,'#fffbe6d9');
+    for(let i=0;i<25;i++)circle(x+Math.cos(i*4)*50,y+Math.sin(i*4)*50,i%3+.3,'#ffebac70');
+    if(b.state===1){
+      const p=b.crack;circle(p.x,p.y,11,'#710b2888');
+      for(let i=0;i<6;i++){
+        const a=i*1.047, dx=Math.cos(a),dy=Math.sin(a);
+        line(p.x,p.y,p.x+dx*12,p.y+dy*12,2,'#fff0ce');
+        line(p.x+dx*12,p.y+dy*12,p.x+dx*24-dy*6,p.y+dy*24+dx*6,1.3,'#ffe5a6');
+      }
+    }
+  }
+  for(const s of sparks)circle(s.x,s.y,s.r*s.life,'#fff4be');
+  for(const p of fingers.values())circle(p.x,p.y,19,'#ffffff59');
+  c.restore();
+}
+function pop(burst){
+  if(!sound||!context)return;
+  const rate=context.sampleRate, buffer=context.createBuffer(1,Math.floor(rate*(burst?.14:.045)),rate);
+  const a=buffer.getChannelData(0);
+  for(let i=0;i<a.length;i++)a[i]=(Math.random()-.5)*.36*Math.exp(-5*i/a.length);
+  const source=context.createBufferSource(), filter=context.createBiquadFilter();
+  source.buffer=buffer;filter.type='lowpass';filter.frequency.value=burst?2300:8000;
+  source.connect(filter).connect(context.destination); source.start();
+}
+function hit(p,repeat){
+  const b=fruits.find(b=>b.state<2&&distance(b,p)<60);
+  if(!b)return;
+  if(!b.state){
+    b.state=1; b.crack={x:b.x*.5+p.x*.5,y:b.y*.5+p.y*.5};pop(false);describe();return;
+  }
+  if(!repeat)return;
+  b.state=2;pop(true);
+  for(let i=0;i<52;i++){
+    const angle=i*2.4,r=6*Math.sqrt(i),u=Math.cos(angle),v=Math.sin(angle);
+    drops.push({x:b.x+u*r,y:b.y+v*r,r:12+i%7});
+    if(i<14)sparks.push({x:b.x+u*r,y:b.y+v*r,u:u*160,v:v*160,r:3+i%4,life:1});
+  }
+  describe();wake();
+}
+function position(e){
+  const r=canvas.getBoundingClientRect();
+  return {x:clamp((e.clientX-r.left)*400/r.width),y:clamp((e.clientY-r.top)*400/r.height)};
+}
+function stretch(){
+  bridge=null;
+  if(fingers.size!==2)return;
+  const [a,b]=fingers.values(),d=distance(a,b);
+  if(d<171&&[a,b].every(p=>drops.some(t=>distance(t,p)<35)))
+    bridge={a,b,w:Math.max(1,23*(1-d/171))};
+}
+function drawFrame(now){
+  frame=0;
+  const dt=Math.min(.04,(now-last)/1000);last=now;
+  for(const p of fingers.values())if(!p.done&&now-p.since>=+slider.value){
+    hit(p,true);p.done=true;
+  }
+  for(const s of sparks){s.x+=s.u*dt;s.y+=s.v*dt;s.v+=480*dt;s.life-=dt*2.5}
+  sparks=sparks.filter(s=>s.life>0);
+  paint();
+  if(sparks.length||[...fingers.values()].some(p=>!p.done))wake();
+}
+function wake(){if(!frame){last=performance.now();frame=requestAnimationFrame(drawFrame)}}
+// 卡面只监听点击。下面的连续手势仅在本地全屏模式启用。
+canvas.onclick=e=>{if(!full){hit(position(e),true);paint()}};
+canvas.onpointerdown=e=>{
+  if(!full||fingers.size>=2||e.button!==0)return;
+  canvas.setPointerCapture(e.pointerId);
+  const p={...position(e),since:performance.now(),travel:0};
+  fingers.set(e.pointerId,p); hit(p,false);stretch();paint();wake();
+};
+function move(e){
+  const p=fingers.get(e.pointerId);if(!p)return;
+  const next=position(e),len=distance(p,next);
+  if(!len)return;
+  const steps=Math.ceil(len/8),dx=(next.x-p.x)/steps,dy=(next.y-p.y)/steps;
+  const other=fingers.size===2?[...fingers.values()].find(q=>q!==p):null;
+  for(let j=0;j<steps;j++){
+    for(const t of drops){
+      const r=distance(t,p);
+      if(r>=82||other&&distance(t,other)<r)continue;
+      const grip=(1-(r/82)**2)**2;
+      t.x=clamp(t.x+dx*grip);t.y=clamp(t.y+dy*grip);
+    }
+    p.x+=dx;p.y+=dy;p.travel+=len/steps;hit(p,p.travel>=19);
+  }
+  stretch();paint();
+}
+canvas.onpointermove=move;
+function release(e){
+  if(!fingers.has(e.pointerId))return;
+  if(e.type==='pointerup')move(e);
+  fingers.delete(e.pointerId);stretch();paint();
+}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
+function stop(){fingers.clear();bridge=null;paint()}
+window.onblur=stop;
+mode.onclick=()=>{
+  stop();full=!full;document.body.classList.toggle('full',full);
+  get('label').hidden=!full;mode.textContent=full?'返回卡面':'放大接着捏';
+  canvas.setAttribute('aria-label',full?'按住糖葫芦拖动，双指拉果酱':'轻点糖葫芦裂开，原处再点爆汁');
+  describe();
+};
+slider.oninput=()=>get('output').textContent=slider.value+' ms';
+get('#audio').onclick=async e=>{
+  const button=e.currentTarget;
+  try{
+    context??=new AudioContext();
+    if(sound){await context.close();context=null}else await context.resume();
+    sound=!sound;button.setAttribute('aria-pressed',String(sound));button.textContent=sound?'静音':'开启声音';
+  }catch{button.textContent='声音不可用';button.disabled=true}
+};
+get('#reset').onclick=init;
+init();
+</script>
+</html>

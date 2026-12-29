@@ -1,0 +1,4 @@
+interface:
+  display_name: "抖音兴趣卡制作与调校"
+  short_description: "从选题到卡内试玩，调校双指手感、音画反馈和放大续玩，核验原卡发布状态"
+  default_prompt: "用 $douyin-interest-card 把我的想法做成抖音兴趣卡，先让第一步在卡内就能玩，再验证放大续玩、手势和声音。给我试玩入口和本轮实测结果，先不公开发布。"
